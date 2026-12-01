@@ -1,7 +1,16 @@
 'use strict';
 /* ============ Privé-deel: met code, versleuteld opgeslagen ============ */
-const PRIV_KEY = 'logboek.priv';
-const PRIV_FAILS = 'logboek.privFails';
+const PRIV_KEY = 'logboek.c';      /* nietszeggende naam in de opslag */
+const PRIV_FAILS = 'logboek.f';
+const PRIV_ITER = 600000;          /* zwaarder slot: raden kost veel meer tijd */
+const PRIV_IDLE_MS = 2 * 60 * 1000; /* na 2 minuten niets doen: vergrendelen */
+/* Oude opslagnamen omzetten naar de nieuwe */
+try {
+  for (const [o, n] of [['logboek.priv', PRIV_KEY], ['logboek.privFails', PRIV_FAILS]]) {
+    const v = localStorage.getItem(o);
+    if (v != null) { if (localStorage.getItem(n) == null) localStorage.setItem(n, v); localStorage.removeItem(o); }
+  }
+} catch (e) { }
 const MAST_WAYS = ['Hand', 'Speeltje', 'Met porno', 'Zonder porno', 'Fantasie', 'Onder de douche', 'Anders'];
 const FEEL = [
   { v: 1, e: '😞', l: 'Slecht', c: '#b5475a' },
@@ -19,7 +28,7 @@ const LIBIDO = [
 ];
 const KIND_LABEL = { sex: 'Seks', mast: 'Masturbatie' };
 
-const priv = { key: null, data: null, pin: '', stage: 'enter', firstPin: '', msg: '', busy: false, form: null };
+const priv = { key: null, data: null, pin: '', stage: 'enter', firstPin: '', msg: '', busy: false, form: null, lastTouch: 0 };
 
 function privBlankForm() {
   return { kind: 'mast', date: dayKey(new Date()), count: 1, ways: [], feel: null, libido: null, note: '' };
@@ -29,9 +38,9 @@ function privBlankForm() {
 const tEnc = new TextEncoder(), tDec = new TextDecoder();
 function toB64(buf) { const a = new Uint8Array(buf); let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192)); return btoa(s); }
 function fromB64(s) { return Uint8Array.from(atob(s), c => c.charCodeAt(0)); }
-async function privDeriveKey(pin, salt) {
+async function privDeriveKey(pin, salt, iter = PRIV_ITER) {
   const base = await crypto.subtle.importKey('raw', tEnc.encode(pin), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 250000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 async function privEncrypt(key, obj) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -48,7 +57,8 @@ let privSalt = null;
 async function privSave() {
   try {
     const blob = await privEncrypt(priv.key, priv.data);
-    localStorage.setItem(PRIV_KEY, JSON.stringify({ v: 1, salt: toB64(privSalt), data: blob }));
+    const old = privStored();
+    localStorage.setItem(PRIV_KEY, JSON.stringify({ v: 2, salt: toB64(privSalt), iter: PRIV_ITER, wipe: !!(old && old.wipe), data: blob }));
     return true;
   } catch (e) { toast('Opslaan mislukt'); return false; }
 }
@@ -63,14 +73,17 @@ async function privUnlock(pin) {
   if (!st) return false;
   try {
     const salt = fromB64(st.salt);
-    const key = await privDeriveKey(pin, salt);
+    const iter = st.iter || 250000;
+    const key = await privDeriveKey(pin, salt, iter);
     const d = await privDecrypt(key, st.data);
     privSalt = salt; priv.key = key; priv.data = { entries: d.entries || [], ways: d.ways || [] };
+    /* Ouder, lichter slot? Dan meteen opnieuw vergrendelen met het zware slot */
+    if (iter !== PRIV_ITER && pin.length >= 6) await privSetPin(pin);
     return true;
   } catch (e) { return false; }
 }
 function privLock() {
-  priv.key = null; priv.data = null; priv.pin = ''; priv.stage = 'enter'; priv.msg = ''; priv.form = null; privSalt = null;
+  priv.key = null; priv.data = null; priv.pin = ''; priv.firstPin = ''; priv.stage = 'enter'; priv.msg = ''; priv.msgErr = false; priv.form = null; priv.forced = false; privSalt = null;
 }
 
 /* --- te vaak fout: even wachten --- */
@@ -81,7 +94,7 @@ function privSetFails(f) { try { localStorage.setItem(PRIV_FAILS, JSON.stringify
 function renderPriv() {
   charts = [];
   if (!window.isSecureContext || !window.crypto || !crypto.subtle) {
-    view.innerHTML = `<p class="eyebrow">Privé</p><h1 class="title">Niet beschikbaar</h1><p class="lead">Het privé-deel werkt alleen via de beveiligde website (https).</p>`;
+    view.innerHTML = `<h1 class="title">Niet beschikbaar</h1><p class="lead">Dit werkt alleen via de beveiligde website (https).</p>`;
     return;
   }
   const st = privStored();
@@ -94,8 +107,8 @@ function renderPrivLock() {
   const f = privFails();
   const wait = Math.max(0, Math.ceil((f.until - Date.now()) / 1000));
   const changing = !!priv.data;
-  const title = priv.stage === 'set1' ? (changing ? 'Nieuwe code' : 'Kies een code') : priv.stage === 'set2' ? 'Herhaal je code' : 'Privé';
-  const lead = priv.msg || (priv.stage === 'set1' ? 'Kies 4 tot 6 cijfers. Onthoud hem goed: zonder code kan niemand, ook jij niet, je privé-gegevens nog openen.'
+  const title = priv.stage === 'set1' ? (changing ? 'Nieuwe code' : 'Kies een code') : priv.stage === 'set2' ? 'Herhaal je code' : 'Code';
+  const lead = priv.msg || (priv.stage === 'set1' ? 'Kies 6 cijfers. Onthoud ze goed: zonder code kan niemand, ook jij niet, deze gegevens nog openen.'
     : priv.stage === 'set2' ? 'Tik dezelfde code nog een keer.' : 'Voer je code in.');
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0', 'ok'];
   view.innerHTML = `
@@ -107,11 +120,12 @@ function renderPrivLock() {
       ${wait ? `<p class="hint" style="text-align:center">Te vaak een foute code. Probeer het over ${wait} seconden opnieuw.</p>` : ''}
       <div class="keypad ${priv.busy || wait ? 'off' : ''}">
         ${keys.map(k => k === 'back' ? `<button class="key fn" data-act="p-key" data-k="back" aria-label="Wis">⌫</button>`
-          : k === 'ok' ? `<button class="key fn ok ${priv.pin.length >= 4 ? 'ready' : ''}" data-act="p-key" data-k="ok" aria-label="OK">✓</button>`
+          : k === 'ok' ? (priv.stage === 'enter' ? `<button class="key fn ok ${priv.pin.length >= 4 ? 'ready' : ''}" data-act="p-key" data-k="ok" aria-label="OK">✓</button>` : '<span></span>')
             : `<button class="key" data-act="p-key" data-k="${k}">${k}</button>`).join('')}
       </div>
-      ${changing ? `<button class="ghost" style="margin-top:18px" data-act="p-cancelchange">Annuleren</button>` : ''}
-      ${!changing && priv.stage === 'enter' ? `<button class="linkbtn" data-act="p-forgot">Code vergeten?</button>` : ''}
+      ${changing && !priv.forced ? `<button class="ghost" style="margin-top:18px" data-act="p-cancelchange">Annuleren</button>` : ''}
+      ${!changing ? `<button class="ghost" style="margin-top:18px" data-act="p-back">Terug</button>` : ''}
+      ${!changing && priv.stage === 'enter' && privStored() ? `<button class="linkbtn" data-act="p-forgot">Code vergeten?</button>` : ''}
     </div>`;
   priv.shake = false;
   if (wait) setTimeout(() => { if (tab === 'priv' && !priv.data) renderPriv(); }, 1000);
@@ -128,7 +142,8 @@ async function privKey(k) {
     renderPriv();
     if (priv.pin.length < 6) return;
   }
-  if (priv.pin.length < 4) { priv.msg = 'Gebruik minimaal 4 cijfers.'; priv.msgErr = true; return renderPriv(); }
+  if (priv.stage !== 'enter' && priv.pin.length < 6) { priv.msg = 'Gebruik 6 cijfers.'; priv.msgErr = true; return renderPriv(); }
+  if (priv.pin.length < 4) { priv.msg = 'Voer je volledige code in.'; priv.msgErr = true; return renderPriv(); }
 
   const pin = priv.pin;
   if (priv.stage === 'set1') { priv.firstPin = pin; priv.pin = ''; priv.stage = 'set2'; return renderPriv(); }
@@ -136,15 +151,25 @@ async function privKey(k) {
     if (pin !== priv.firstPin) { priv.pin = ''; priv.firstPin = ''; priv.stage = 'set1'; priv.msg = 'De codes waren niet gelijk. Begin opnieuw.'; priv.msgErr = true; priv.shake = true; return renderPriv(); }
     priv.busy = true; renderPriv();
     const ok = await privSetPin(pin);
-    priv.busy = false; priv.pin = ''; priv.firstPin = ''; priv.stage = 'enter';
-    if (ok) toast('Code ingesteld 🔒');
+    priv.busy = false; priv.pin = ''; priv.firstPin = ''; priv.stage = 'enter'; priv.forced = false;
+    if (ok) { toast('Code ingesteld 🔒'); privSetFails({ n: 0, until: 0 }); priv.lastTouch = Date.now(); if (!priv.form) priv.form = privBlankForm(); }
     return renderPriv();
   }
   priv.busy = true; renderPriv();
   const ok = await privUnlock(pin);
   priv.busy = false; priv.pin = '';
-  if (ok) { privSetFails({ n: 0, until: 0 }); priv.msg = ''; priv.form = privBlankForm(); return renderPriv(); }
+  if (ok) {
+    privSetFails({ n: 0, until: 0 }); priv.msg = ''; priv.form = privBlankForm(); priv.lastTouch = Date.now();
+    if (pin.length < 6) { priv.stage = 'set1'; priv.forced = true; priv.msg = 'Voor extra veiligheid: kies een nieuwe code van 6 cijfers.'; }
+    return renderPriv();
+  }
   const n = f.n + 1;
+  const st = privStored();
+  if (st && st.wipe && n >= 10) {
+    localStorage.removeItem(PRIV_KEY); privSetFails({ n: 0, until: 0 }); privLock(); priv.stage = 'set1';
+    priv.msg = '10 keer een foute code. De gegevens zijn gewist. Kies een nieuwe code.'; priv.msgErr = true;
+    return renderPriv();
+  }
   const until = n >= 5 ? Date.now() + Math.min(900, 30 * 2 ** (n - 5)) * 1000 : 0;
   privSetFails({ n, until });
   priv.msg = 'Verkeerde code.'; priv.msgErr = true; priv.shake = true;
@@ -213,10 +238,10 @@ function renderPrivOpen() {
 
   view.innerHTML = `
     <div class="privhead">
-      <div><p class="eyebrow">Privé</p><h1 class="title">Alleen voor jou</h1></div>
+      <div><p class="eyebrow">Verborgen</p><h1 class="title">Alleen voor jou</h1></div>
       <button class="ghost lockbtn" data-act="p-lock">🔒 Vergrendel</button>
     </div>
-    <p class="lead">Versleuteld opgeslagen. Vergrendelt vanzelf als je dit deel verlaat of de app sluit.</p>
+    <p class="lead">Versleuteld opgeslagen. Vergrendelt vanzelf als je weggaat, de app sluit of 2 minuten niets doet.</p>
 
     <section class="mcard">
       <div class="kindsel">
@@ -269,12 +294,17 @@ function renderPrivOpen() {
       </div>`).join('') : '<div class="empty-note">Nog niets gelogd.</div>'}
 
     <section class="mcard" style="margin-top:20px">
-      <h3>Instellingen privé</h3>
-      <p>Je back-up via Meer bevat dit deel ook, nog steeds versleuteld met je code.</p>
+      <h3>Beveiliging</h3>
+      <p>Openen: houd op Vandaag de grote datum ingedrukt. Je back-up via Meer bevat dit deel ook, nog steeds versleuteld.</p>
       <div class="btnrow">
         <button class="ghost" data-act="p-change">Code wijzigen</button>
         <button class="ghost" data-act="p-csv">Exporteer als tabel</button>
       </div>
+      <div class="toggle-row">
+        <div><b>Wissen na 10 foute codes</b><p>Raadt iemand 10 keer fout, dan wordt alles hier gewist. Ook als jij dat zelf bent.</p></div>
+        <button class="switch ${privStored()?.wipe ? 'on' : ''}" data-act="p-wipetoggle" role="switch" aria-checked="${!!privStored()?.wipe}" aria-label="Wissen na 10 foute codes"><i></i></button>
+      </div>
+      <p class="hint">Een export als tabel is niet versleuteld. Bewaar dat bestand dus goed of verwijder het na gebruik.</p>
     </section>
   `;
 }
@@ -296,10 +326,16 @@ document.addEventListener('click', async e => {
   const act = b.dataset.act;
   switch (act) {
     case 'p-key': privKey(b.dataset.k); break;
-    case 'p-lock': privLock(); renderPriv(); break;
+    case 'p-lock': privLock(); go('today'); toast('Vergrendeld'); break;
+    case 'p-back': privLock(); go('today'); break;
+    case 'p-wipetoggle': {
+      const st = privStored(); if (!st) break;
+      if (!st.wipe && !confirm('Na 10 foute codes wordt alles hier definitief gewist. Aanzetten?')) break;
+      st.wipe = !st.wipe; localStorage.setItem(PRIV_KEY, JSON.stringify(st)); renderPriv(); break;
+    }
     case 'p-forgot':
-      if (!confirm('Zonder code zijn je privé-gegevens niet meer te openen. Wil je het privé-deel wissen en een nieuwe code instellen? Het gewone deel blijft bewaard.')) break;
-      localStorage.removeItem(PRIV_KEY); privSetFails({ n: 0, until: 0 }); privLock(); priv.stage = 'set1'; renderPriv(); toast('Privé-deel gewist'); break;
+      if (!confirm('Zonder code zijn deze gegevens niet meer te openen. Wil je ze wissen en een nieuwe code instellen? De rest van de app blijft bewaard.')) break;
+      localStorage.removeItem(PRIV_KEY); privSetFails({ n: 0, until: 0 }); privLock(); priv.stage = 'set1'; renderPriv(); toast('Gewist'); break;
     case 'p-change': priv.stage = 'set1'; priv.pin = ''; priv.msg = ''; renderPriv(); break;
     case 'p-cancelchange': priv.stage = 'enter'; priv.pin = ''; priv.firstPin = ''; priv.msg = ''; renderPriv(); break;
     case 'p-kind': priv.form.kind = b.dataset.k; renderPriv(); break;
@@ -337,7 +373,15 @@ view.addEventListener('input', e => {
 view.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'p-neww') { e.preventDefault(); $('[data-act="p-addway"]').click(); }
 });
-/* Vergrendelen zodra de app naar de achtergrond gaat */
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden' && (priv.data || priv.pin)) { privLock(); if (tab === 'priv') renderPriv(); }
-});
+/* Vergrendelen zodra de app naar de achtergrond gaat, en terug naar Vandaag */
+function privHide() {
+  if (tab === 'priv') { privLock(); go('today'); }
+  else if (priv.data || priv.pin) privLock();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') privHide(); });
+addEventListener('pagehide', privHide);
+/* Na 2 minuten zonder aanraken vergrendelen */
+['pointerdown', 'keydown', 'scroll'].forEach(ev => document.addEventListener(ev, () => { if (priv.data) priv.lastTouch = Date.now(); }, { capture: true, passive: true }));
+setInterval(() => {
+  if (priv.data && Date.now() - priv.lastTouch > PRIV_IDLE_MS) { privLock(); if (tab === 'priv') { go('today'); toast('Vergrendeld'); } }
+}, 10000);

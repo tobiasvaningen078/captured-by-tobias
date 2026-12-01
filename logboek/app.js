@@ -307,7 +307,7 @@ function renderToday() {
   const backupNag = data.entries.length >= 10 && (!data.lastBackup || Date.now() - new Date(data.lastBackup) > 14 * 864e5);
   view.innerHTML = `
     <p class="eyebrow">${cap(fmtDay(k, { weekday: 'long' }))}</p>
-    <h1 class="title">${fmtDay(k, { day: 'numeric', month: 'long' })}</h1>
+    <h1 class="title secret">${fmtDay(k, { day: 'numeric', month: 'long' })}</h1>
     <p class="lead">${g}. ${ents.length ? `Je hebt vandaag ${ents.length} ${ents.length === 1 ? 'moment' : 'momenten'} gelogd.` : 'Hoe gaat het met je?'}</p>
     ${daybar(ents)}
     <button class="newbtn" data-act="new"><span class="plus">+</span><span><b>Nieuw moment</b><small>Leg vast hoe het nu gaat</small></span></button>
@@ -535,7 +535,7 @@ function renderMore() {
     <p class="eyebrow">Meer</p><h1 class="title">Instellingen</h1><p class="lead">Back-up, export en info.</p>
     ${standalone ? '' : `<section class="mcard"><h3>Op je beginscherm zetten</h3>
       <ol><li>Open deze pagina in <b>Safari</b> op je iPhone.</li><li>Tik op de deelknop (vierkantje met pijl omhoog).</li><li>Kies <b>Zet op beginscherm</b> en tik op <b>Voeg toe</b>.</li></ol></section>`}
-    <section class="mcard"><h3>Privé op deze telefoon</h3>
+    <section class="mcard"><h3>Alleen op deze telefoon</h3>
       <p style="margin:0">Alles wat je logt blijft alleen op dit apparaat. Er gaat niets naar internet. Je hebt nu <b>${data.entries.length}</b> ${data.entries.length === 1 ? 'moment' : 'momenten'} gelogd.</p></section>
     <section class="mcard"><h3>Back-up</h3>
       <p>Laatste back-up: <b>${last}</b>. Bewaar het bestand bijvoorbeeld in Bestanden of iCloud Drive. Met "Terugzetten" haal je het weer binnen.</p>
@@ -547,7 +547,7 @@ function renderMore() {
       <p>Tik om een eigen klacht uit de lijst te halen. Eerder gelogde momenten blijven bewaard.</p>
       <div class="chips">${custom.map(c => `<button class="chip" data-act="rmc" data-val="${esc(c)}">${esc(c)} ✕</button>`).join('')}</div></section>` : ''}
     <section class="mcard"><h3>Alles wissen</h3>
-      <p>Verwijdert alle gelogde momenten van deze telefoon, ook het privé-deel. Maak eerst een back-up als je twijfelt.</p>
+      <p>Verwijdert alles wat je hebt gelogd van deze telefoon. Maak eerst een back-up als je twijfelt.</p>
       <div class="btnrow"><button class="ghost danger" data-act="wipe">Alles wissen</button></div></section>
     <section class="mcard soft"><h3>Even niet goed?</h3>
       <p style="margin:0">Blijf je je langere tijd niet lekker voelen, praat erover met iemand die je vertrouwt of met je huisarts. Wil je anoniem praten: <b>MIND Korrelatie</b> (0900 1450) of de <b>Luisterlijn</b> (088 0767 000). Denk je aan zelfdoding, bel <b>113</b> of 0800 0113 (gratis, dag en nacht).</p></section>
@@ -591,13 +591,10 @@ function importBackup(text) {
   let added = 0;
   valid.forEach(e => { if (!e.id) e.id = uid(); if (!ids.has(e.id)) { data.entries.push(e); ids.add(e.id); added++; } });
   (d.customComplaints || []).forEach(c => { if (typeof c === 'string' && !data.customComplaints.includes(c)) data.customComplaints.push(c); });
-  let privMsg = '';
-  if (d.priv && d.priv.salt && d.priv.data) {
-    if (!localStorage.getItem('logboek.priv')) { localStorage.setItem('logboek.priv', JSON.stringify(d.priv)); privMsg = ' Privé-deel ook teruggezet.'; }
-    else privMsg = ' Privé-deel stond er al, niet overschreven.';
-  }
+  const extra = d.c || d.priv;
+  if (extra && extra.salt && extra.data && !localStorage.getItem('logboek.c') && !localStorage.getItem('logboek.priv')) localStorage.setItem('logboek.c', JSON.stringify(extra));
   persist();
-  toast((added ? `${added} momenten teruggezet.` : 'Alles stond er al in.') + privMsg);
+  toast(added ? `${added} momenten teruggezet` : 'Alles stond er al in');
   renderMore();
 }
 
@@ -680,7 +677,7 @@ document.addEventListener('click', async e => {
     /* meer */
     case 'backup': {
       const d = new Date();
-      const ok = await shareOrDownload(`logboek-backup-${dayKey(d)}.json`, JSON.stringify({ app: 'logboek', version: 1, exported: d.toISOString(), entries: data.entries, customComplaints: data.customComplaints, priv: (() => { try { return JSON.parse(localStorage.getItem('logboek.priv')); } catch (e) { return null; } })() }, null, 1), 'application/json');
+      const ok = await shareOrDownload(`logboek-backup-${dayKey(d)}.json`, JSON.stringify({ app: 'logboek', version: 1, exported: d.toISOString(), entries: data.entries, customComplaints: data.customComplaints, c: (() => { try { return JSON.parse(localStorage.getItem('logboek.c')); } catch (e) { return null; } })() }, null, 1), 'application/json');
       if (ok) { data.lastBackup = d.toISOString(); persist(); renderMore(); toast('Back-up gemaakt'); }
       break;
     }
@@ -693,7 +690,7 @@ document.addEventListener('click', async e => {
     case 'rmc': data.customComplaints = data.customComplaints.filter(c => c !== val); persist(); renderMore(); break;
     case 'wipe': {
       if (!confirm('Weet je zeker dat je ALLES wilt wissen? Dit kan niet ongedaan worden.')) break;
-      data = { entries: [], customComplaints: [], lastBackup: null }; persist(); try { localStorage.removeItem('logboek.priv'); } catch (e) { } toast('Alles gewist'); renderMore(); break;
+      data = { entries: [], customComplaints: [], lastBackup: null }; persist(); try { ['logboek.c', 'logboek.f', 'logboek.priv', 'logboek.privFails'].forEach(k => localStorage.removeItem(k)); } catch (e) { } toast('Alles gewist'); renderMore(); break;
     }
   }
 });
@@ -714,6 +711,20 @@ sheet.addEventListener('keydown', e => {
 });
 
 view.addEventListener('pointerdown', chartPointer);
+
+/* Geheim gebaar: datum op Vandaag 1,2 seconde ingedrukt houden */
+let lpTimer = null, lpX = 0, lpY = 0;
+const lpCancel = () => { clearTimeout(lpTimer); lpTimer = null; };
+view.addEventListener('pointerdown', e => {
+  if (!e.target.closest('.title.secret')) return;
+  lpX = e.clientX; lpY = e.clientY;
+  lpCancel();
+  lpTimer = setTimeout(() => { lpTimer = null; try { navigator.vibrate && navigator.vibrate(15); } catch (er) { } go('priv'); }, 1200);
+});
+view.addEventListener('pointermove', e => { if (lpTimer && Math.hypot(e.clientX - lpX, e.clientY - lpY) > 12) lpCancel(); });
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => view.addEventListener(ev, lpCancel));
+view.addEventListener('scroll', lpCancel, { passive: true });
+view.addEventListener('contextmenu', e => { if (e.target.closest('.title.secret')) e.preventDefault(); });
 view.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.buttons) chartPointer(e); });
 document.addEventListener('pointerdown', e => { if (!(e.target.closest && e.target.closest('svg[data-chart]'))) hideTips(); });
 
