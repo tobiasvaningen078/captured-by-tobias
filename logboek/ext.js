@@ -185,8 +185,9 @@ function privDays() {
   const pd = {};
   priv.data.entries.forEach(e => {
     const d = pd[e.date] || (pd[e.date] = { sex: 0, mast: 0, porn: false, nopornMast: false });
-    d[e.kind] += e.count || 1;
-    if (e.kind === 'mast') { if ((e.ways || []).includes('Met porno')) d.porn = true; else d.nopornMast = true; }
+    const c = e.count ?? 1;
+    d[e.kind] += c;
+    if (e.kind === 'mast' && c > 0) { if ((e.ways || []).includes('Met porno')) d.porn = true; else d.nopornMast = true; }
   });
   return pd;
 }
@@ -251,11 +252,11 @@ function renderPrivOpen() {
       <div class="sub">Datum</div>
       <input type="date" class="field" id="p-date" value="${f.date}" max="${dayKey(new Date())}">
       <div class="sub">Hoe vaak</div>
-      ${`<div class="counter"><button data-act="p-inc" data-d="-1" aria-label="Minder">−</button><div class="val">${f.count}<small>keer</small></div><button data-act="p-inc" data-d="1" aria-label="Meer">+</button></div>`}
-      ${f.kind === 'mast' ? `<div class="sub">Op welke manier?</div>
+      ${`<div class="counter"><button data-act="p-inc" data-d="-1" aria-label="Minder">−</button><div class="val">${f.count}<small>${f.count === 0 ? 'keer, niet gedaan' : 'keer'}</small></div><button data-act="p-inc" data-d="1" aria-label="Meer">+</button></div>`}
+      ${f.kind === 'mast' && f.count > 0 ? `<div class="sub">Op welke manier?</div>
         <div class="chips">${ways.map(w => `<button class="chip ${f.ways.includes(w) ? 'on' : ''}" data-act="p-way" data-val="${esc(w)}">${esc(w)}</button>`).join('')}</div>
         <div class="addrow"><input class="field" id="p-neww" placeholder="Andere manier…" autocomplete="off" enterkeyhint="done"><button class="ghost" data-act="p-addway">Voeg toe</button></div>` : ''}
-      <div class="sub">Hoe voelde je je erna?</div>${privScale('feel', FEEL)}
+      ${f.count > 0 ? `<div class="sub">Hoe voelde je je erna?</div>${privScale('feel', FEEL)}` : ''}
       <div class="sub">Hoeveel zin had je?</div>${privScale('libido', LIBIDO)}
       <div class="sub">Notitie</div>
       <input class="field" id="p-note" placeholder="Optioneel" value="${esc(f.note)}" autocomplete="off">
@@ -281,13 +282,13 @@ function renderPrivOpen() {
       <h3>Verbanden</h3>
       <p>Gemiddelden uit het gewone deel van de app (stemming en energie van 1 tot 5), over de laatste 90 dagen.</p>
       ${privCorrelations()}
-      <p class="hint">Dagen waarop je hier niets logde, tellen als "niet". Dit zijn samenhangen in jouw eigen gegevens, geen oorzaak en gevolg.</p>
+      <p class="hint">Dagen met 0 keer, en dagen waarop je hier niets logde, tellen als "niet". Dit zijn samenhangen in jouw eigen gegevens, geen oorzaak en gevolg.</p>
     </section>
 
     <h2 class="sec">Laatst gelogd</h2>
     ${recent.length ? recent.map(e => `
       <div class="plog">
-        <div><b>${KIND_LABEL[e.kind]}${(e.count || 1) > 1 ? ` · ${e.count}×` : ''}</b>
+        <div><b>${KIND_LABEL[e.kind]}${(e.count ?? 1) === 0 ? ' · niet gedaan' : (e.count ?? 1) > 1 ? ` · ${e.count}×` : ''}</b>
           <p>${cap(fmtDay(e.date, { weekday: 'short', day: 'numeric', month: 'short' }))}${e.ways?.length ? ` · ${esc(e.ways.join(', '))}` : ''}${e.feel ? ` · ${FEEL[e.feel - 1].e}` : ''}${e.libido ? ` · ${LIBIDO[e.libido - 1].e}` : ''}</p>
           ${e.note ? `<p class="note">${esc(e.note)}</p>` : ''}</div>
         <button class="icon-btn" data-act="p-del" data-id="${e.id}" aria-label="Wissen">${ICON_DEL}</button>
@@ -314,7 +315,7 @@ function privCSV() {
   const head = ['Datum', 'Soort', 'Aantal', 'Manier', 'Gevoel erna (1-5)', 'Zin (1-5)', 'Notitie'];
   const out = [...priv.data.entries].sort((a, b) => a.date.localeCompare(b.date)).map(e => {
     const [y, m, d] = e.date.split('-');
-    return [`${d}-${m}-${y}`, KIND_LABEL[e.kind], e.count || 1, (e.ways || []).join(', '), e.feel ?? '', e.libido ?? '', e.note || ''].map(q).join(';');
+    return [`${d}-${m}-${y}`, KIND_LABEL[e.kind], e.count ?? 1, (e.ways || []).join(', '), e.feel ?? '', e.libido ?? '', e.note || ''].map(q).join(';');
   });
   return '﻿' + [head.join(';'), ...out].join('\r\n');
 }
@@ -339,7 +340,7 @@ document.addEventListener('click', async e => {
     case 'p-change': priv.stage = 'set1'; priv.pin = ''; priv.msg = ''; renderPriv(); break;
     case 'p-cancelchange': priv.stage = 'enter'; priv.pin = ''; priv.firstPin = ''; priv.msg = ''; renderPriv(); break;
     case 'p-kind': priv.form.kind = b.dataset.k; renderPriv(); break;
-    case 'p-inc': priv.form.count = Math.max(1, Math.min(20, priv.form.count + +b.dataset.d)); renderPriv(); break;
+    case 'p-inc': priv.form.count = Math.max(0, Math.min(20, priv.form.count + +b.dataset.d)); renderPriv(); break;
     case 'p-set': { const v = +b.dataset.val, fld = b.dataset.field; priv.form[fld] = priv.form[fld] === v ? null : v; renderPriv(); break; }
     case 'p-way': { const a = priv.form.ways, v = b.dataset.val, i = a.indexOf(v); i >= 0 ? a.splice(i, 1) : a.push(v); renderPriv(); break; }
     case 'p-addway': {
@@ -352,7 +353,7 @@ document.addEventListener('click', async e => {
     case 'p-save': {
       const f = priv.form;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) { toast('Kies een datum'); break; }
-      priv.data.entries.push({ id: uid(), created: new Date().toISOString(), date: f.date, kind: f.kind, count: f.count, ways: f.kind === 'mast' ? [...f.ways] : [], feel: f.feel, libido: f.libido, note: f.note.trim() });
+      priv.data.entries.push({ id: uid(), created: new Date().toISOString(), date: f.date, kind: f.kind, count: f.count, ways: f.kind === 'mast' && f.count > 0 ? [...f.ways] : [], feel: f.count > 0 ? f.feel : null, libido: f.libido, note: f.note.trim() });
       if (await privSave()) { priv.form = { ...privBlankForm(), kind: f.kind }; renderPriv(); view.scrollTop = 0; toast('Opgeslagen 🔒'); }
       break;
     }
