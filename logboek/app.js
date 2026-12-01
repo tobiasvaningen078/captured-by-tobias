@@ -547,7 +547,7 @@ function renderMore() {
       <p>Tik om een eigen klacht uit de lijst te halen. Eerder gelogde momenten blijven bewaard.</p>
       <div class="chips">${custom.map(c => `<button class="chip" data-act="rmc" data-val="${esc(c)}">${esc(c)} ✕</button>`).join('')}</div></section>` : ''}
     <section class="mcard"><h3>Alles wissen</h3>
-      <p>Verwijdert alle gelogde momenten van deze telefoon. Maak eerst een back-up als je twijfelt.</p>
+      <p>Verwijdert alle gelogde momenten van deze telefoon, ook het privé-deel. Maak eerst een back-up als je twijfelt.</p>
       <div class="btnrow"><button class="ghost danger" data-act="wipe">Alles wissen</button></div></section>
     <section class="mcard soft"><h3>Even niet goed?</h3>
       <p style="margin:0">Blijf je je langere tijd niet lekker voelen, praat erover met iemand die je vertrouwt of met je huisarts. Wil je anoniem praten: <b>MIND Korrelatie</b> (0900 1450) of de <b>Luisterlijn</b> (088 0767 000). Denk je aan zelfdoding, bel <b>113</b> of 0800 0113 (gratis, dag en nacht).</p></section>
@@ -591,8 +591,13 @@ function importBackup(text) {
   let added = 0;
   valid.forEach(e => { if (!e.id) e.id = uid(); if (!ids.has(e.id)) { data.entries.push(e); ids.add(e.id); added++; } });
   (d.customComplaints || []).forEach(c => { if (typeof c === 'string' && !data.customComplaints.includes(c)) data.customComplaints.push(c); });
+  let privMsg = '';
+  if (d.priv && d.priv.salt && d.priv.data) {
+    if (!localStorage.getItem('logboek.priv')) { localStorage.setItem('logboek.priv', JSON.stringify(d.priv)); privMsg = ' Privé-deel ook teruggezet.'; }
+    else privMsg = ' Privé-deel stond er al, niet overschreven.';
+  }
   persist();
-  toast(added ? `${added} momenten teruggezet` : 'Alles stond er al in');
+  toast((added ? `${added} momenten teruggezet.` : 'Alles stond er al in.') + privMsg);
   renderMore();
 }
 
@@ -600,9 +605,9 @@ function importBackup(text) {
 let tab = 'today';
 function render() {
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  ({ today: renderToday, cal: renderCal, charts: renderCharts, more: renderMore })[tab]();
+  ({ today: renderToday, cal: renderCal, charts: renderCharts, more: renderMore, priv: () => renderPriv() })[tab]();
 }
-function go(t) { tab = t; render(); view.scrollTop = 0; }
+function go(t) { if (tab === 'priv' && t !== 'priv' && typeof privLock === 'function') privLock(); tab = t; render(); view.scrollTop = 0; }
 $('.nav').addEventListener('click', e => { const b = e.target.closest('.nav-btn'); if (b) go(b.dataset.tab); });
 
 /* ============ Klikken (overal) ============ */
@@ -675,7 +680,7 @@ document.addEventListener('click', async e => {
     /* meer */
     case 'backup': {
       const d = new Date();
-      const ok = await shareOrDownload(`logboek-backup-${dayKey(d)}.json`, JSON.stringify({ app: 'logboek', version: 1, exported: d.toISOString(), entries: data.entries, customComplaints: data.customComplaints }, null, 1), 'application/json');
+      const ok = await shareOrDownload(`logboek-backup-${dayKey(d)}.json`, JSON.stringify({ app: 'logboek', version: 1, exported: d.toISOString(), entries: data.entries, customComplaints: data.customComplaints, priv: (() => { try { return JSON.parse(localStorage.getItem('logboek.priv')); } catch (e) { return null; } })() }, null, 1), 'application/json');
       if (ok) { data.lastBackup = d.toISOString(); persist(); renderMore(); toast('Back-up gemaakt'); }
       break;
     }
@@ -688,7 +693,7 @@ document.addEventListener('click', async e => {
     case 'rmc': data.customComplaints = data.customComplaints.filter(c => c !== val); persist(); renderMore(); break;
     case 'wipe': {
       if (!confirm('Weet je zeker dat je ALLES wilt wissen? Dit kan niet ongedaan worden.')) break;
-      data = { entries: [], customComplaints: [], lastBackup: null }; persist(); toast('Alles gewist'); renderMore(); break;
+      data = { entries: [], customComplaints: [], lastBackup: null }; persist(); try { localStorage.removeItem('logboek.priv'); } catch (e) { } toast('Alles gewist'); renderMore(); break;
     }
   }
 });

@@ -355,3 +355,37 @@ textarea.field { min-height: 180px; resize: vertical; font-family: var(--serif);
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Privé */
+.lock { display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 10px; }
+.lock-ic { font-size: 26px; width: 56px; height: 56px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; margin-bottom: 10px; }
+.lock .lead { max-width: 320px; min-height: 40px; margin-bottom: 12px; }
+.lock .lead.err { color: #f08a8a; }
+.pindots { display: flex; gap: 14px; margin: 4px 0 20px; }
+.pindots i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--text-3); transition: background 120ms, border-color 120ms, transform 160ms var(--ease); }
+.pindots i.on { background: var(--accent); border-color: var(--accent); transform: scale(1.1); }
+.pindots.shake { animation: shake 360ms; }
+@keyframes shake { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
+.keypad { display: grid; grid-template-columns: repeat(3, 68px); gap: 10px 24px; transition: opacity 200ms; }
+.keypad.off { opacity: .35; pointer-events: none; }
+.key { width: 68px; height: 68px; border-radius: 50%; background: var(--surface); font-size: 30px; font-weight: 500; font-family: var(--serif); transition: background 100ms, transform 100ms var(--ease); }
+.key:active { background: var(--surface-2); transform: scale(.94); }
+.key.fn { background: transparent; font-family: inherit; font-size: 24px; color: var(--text-2); }
+.key.ok.ready { background: var(--accent); color: var(--ink); }
+.linkbtn { margin-top: 20px; color: var(--text-3); font-size: 14px; text-decoration: underline; padding: 8px; }
+.privhead { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.lockbtn { flex: none; margin-top: 4px; font-size: 14px; padding: 9px 12px; }
+.kindsel { display: flex; background: var(--bg); border-radius: 14px; padding: 4px; gap: 4px; }
+.kindsel button { flex: 1; padding: 10px; border-radius: 10px; font-weight: 650; color: var(--text-2); transition: background 180ms, color 180ms; }
+.kindsel button.on { background: var(--accent); color: var(--ink); }
+.mcard .sub:first-of-type { margin-top: 18px; }
+input[type="date"].field { min-height: 46px; -webkit-appearance: none; appearance: none; text-align: left; }
+.ctab { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ctab th { text-align: right; color: var(--text-3); font-weight: 650; font-size: 12px; padding: 4px 0 6px 10px; }
+.ctab td { padding: 7px 0; border-top: 1px solid var(--line); color: var(--text-2); }
+.ctab td + td { text-align: right; color: var(--accent-2); font-weight: 700; font-variant-numeric: tabular-nums; padding-left: 10px; width: 64px; }
+.plog { display: flex; align-items: flex-start; gap: 10px; background: var(--surface); border-radius: 16px; padding: 12px 14px; margin-bottom: 8px; }
+.plog > div { flex: 1; min-width: 0; }
+.plog p { margin: 3px 0 0; font-size: 14px; color: var(--text-2); overflow-wrap: anywhere; }
+.plog .note { font-family: var(--serif); font-style: italic; color: var(--text); }
+.qt em { display: block; font-style: normal; font-size: 12px; color: var(--text-3); margin-top: 1px; }

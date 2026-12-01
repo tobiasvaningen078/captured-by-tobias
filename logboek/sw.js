@@ -1,7 +1,7 @@
 // Haalt altijd eerst de nieuwste versie van internet. Lukt dat niet (geen internet),
 // dan gebruikt hij de opgeslagen versie, zodat de app ook offline werkt.
-const CACHE = 'logboek-v5';
-const FILES = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'logboek-v6';
+const FILES = ['./', 'index.html', 'app.css', 'app.js', 'priv.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE)
