@@ -128,7 +128,7 @@ function vaultClear() {
   vault.urls.forEach(u => URL.revokeObjectURL(u)); vault.urls.clear();
   vault.items = null; vault.key = null; vault.g2 = null; vault.oldKey = null; vault.changing = false;
   vault.tabs = null; vault.tab = 'all'; vault.selecting = false; vault.sel.clear();
-  closePicker();
+  closePicker(); closeDrawer();
   closeViewer();
 }
 
@@ -197,6 +197,8 @@ async function galTabsSave() {
   const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, vault.key, tEnc.encode(JSON.stringify(vault.tabs)));
   localStorage.setItem(GAL_TABS, JSON.stringify({ iv: toB64(iv), ct: toB64(ct) }));
 }
+/* Tabjes altijd op alfabetische volgorde (hoofdletters en cijfers slim gesorteerd) */
+const sortedTabs = () => [...(vault.tabs || [])].sort((a, b) => a.name.localeCompare(b.name, 'nl', { sensitivity: 'base', numeric: true }));
 const curTab = () => vault.tab !== 'all' && (vault.tabs || []).some(t => t.id === vault.tab) ? vault.tab : undefined;
 function visibleItems() {
   const items = vault.items || [];
@@ -231,7 +233,7 @@ function showPicker(title, options) {
   document.body.appendChild(p);
 }
 function moveChooser(ids) {
-  const opts = (vault.tabs || []).map(t => ({ label: t.name, run: () => doMove(ids, t.id) }));
+  const opts = sortedTabs().map(t => ({ label: t.name, run: () => doMove(ids, t.id) }));
   opts.push({ label: '+ Nieuw tabje', run: async () => { const t = await newTab(); if (t) await doMove(ids, t.id); } });
   opts.push({ label: 'Uit tabje halen (alleen in Alles)', run: () => doMove(ids, null) });
   showPicker(ids.length === 1 ? 'Verplaats naar tabje' : `${ids.length} verplaatsen naar tabje`, opts);
@@ -245,6 +247,42 @@ async function doMove(ids, tabId) {
   if (document.getElementById('viewer')) openViewer(vault.viewing);
   renderVault();
 }
+
+/* --- zijmenu met alle tabjes --- */
+function closeDrawer() {
+  const d = document.getElementById('vdrawer'); if (!d) return;
+  d.classList.remove('open'); setTimeout(() => d.remove(), 260);
+}
+function openDrawer() {
+  if (!vault.key || !vault.items || !vault.tabs) return;
+  closeDrawer(); const old = document.getElementById('vdrawer'); if (old) old.remove();
+  const all = vault.items, cnt = id => all.filter(i => i.tab === id).length;
+  const d = document.createElement('div'); d.id = 'vdrawer'; d.className = 'vdrawer';
+  d.innerHTML = `<nav class="vdrawer-panel" aria-label="Tabjes">
+      <div class="vdrawer-head"><b>Tabjes</b><button class="vbtn" data-act="v-drawerclose" aria-label="Sluiten">✕</button></div>
+      <button class="vd-item ${vault.tab === 'all' ? 'on' : ''}" data-act="v-dtab" data-id="all"><span>Alles</span><em>${all.length}</em></button>
+      <div class="vd-list">${sortedTabs().map(t => `<button class="vd-item ${vault.tab === t.id ? 'on' : ''}" data-act="v-dtab" data-id="${t.id}"><span>${esc(t.name)}</span><em>${cnt(t.id)}</em></button>`).join('') || '<p class="hint" style="padding:4px 14px">Nog geen eigen tabjes.</p>'}</div>
+      <button class="vd-new" data-act="v-dnew">+ Nieuw tabje</button>
+    </nav>`;
+  d.addEventListener('click', e => { if (e.target === d) closeDrawer(); });
+  document.body.appendChild(d);
+  requestAnimationFrame(() => requestAnimationFrame(() => d.classList.add('open')));
+}
+/* Vegen: vanaf de linkerrand naar rechts opent, naar links veegt dicht */
+let dsx = null, dsy = 0;
+document.addEventListener('pointerdown', e => {
+  const inGal = tab === 'priv' && priv.view === 'photos' && vault.key && !document.getElementById('viewer') && !document.getElementById('vpicker');
+  const d = document.getElementById('vdrawer');
+  if (d && d.classList.contains('open')) { dsx = e.clientX; dsy = e.clientY; dsx = -dsx; return; }
+  dsx = inGal && e.clientX < 28 ? e.clientX : null; dsy = e.clientY;
+}, true);
+document.addEventListener('pointerup', e => {
+  if (dsx == null) return;
+  const dy = Math.abs(e.clientY - dsy);
+  if (dsx < 0) { if (-dsx - e.clientX > 60 && dy < 80) closeDrawer(); }
+  else if (e.clientX - dsx > 60 && dy < 80) openDrawer();
+  dsx = null;
+}, true);
 
 /* --- weergave --- */
 async function renderVault() {
@@ -268,13 +306,13 @@ async function renderVault() {
   const st = galStored();
   view.innerHTML = `
     <div class="privhead">
-      <div><p class="eyebrow">Extra verborgen</p><h1 class="title">Galerij</h1></div>
+      <div class="vhead-l"><button class="vmenu" data-act="v-drawer" aria-label="Menu met tabjes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div><p class="eyebrow">Extra verborgen</p><h1 class="title">Galerij</h1></div></div>
       <button class="ghost lockbtn" data-act="v-back">🔒 Sluit</button>
     </div>
     <p class="lead">Versleuteld met beide codes. ${nP} ${nP === 1 ? 'foto' : "foto's"}, ${nV} ${nV === 1 ? 'video' : "video's"}.</p>
     <div class="vtabs" role="tablist">
       <button class="vtab ${vault.tab === 'all' ? 'on' : ''}" data-act="v-tab" data-id="all" role="tab">Alles <span>${all.length}</span></button>
-      ${vault.tabs.map(t => `<button class="vtab ${vault.tab === t.id ? 'on' : ''}" data-act="v-tab" data-id="${t.id}" role="tab">${esc(t.name)} <span>${cnt(t.id)}</span></button>`).join('')}
+      ${sortedTabs().map(t => `<button class="vtab ${vault.tab === t.id ? 'on' : ''}" data-act="v-tab" data-id="${t.id}" role="tab">${esc(t.name)} <span>${cnt(t.id)}</span></button>`).join('')}
       <button class="vtab add" data-act="v-newtab" aria-label="Nieuw tabje">+</button>
     </div>
     <div class="vtabhead">
@@ -543,6 +581,10 @@ document.addEventListener('click', async e => {
       if (vault.selecting) { const id = b.dataset.id; vault.sel.has(id) ? vault.sel.delete(id) : vault.sel.add(id); renderVault(); }
       else openViewer(b.dataset.id);
       break;
+    case 'v-drawer': openDrawer(); break;
+    case 'v-drawerclose': closeDrawer(); break;
+    case 'v-dtab': vault.tab = b.dataset.id; vault.selecting = false; vault.sel.clear(); closeDrawer(); renderVault(); view.scrollTop = 0; break;
+    case 'v-dnew': { closeDrawer(); const t = await newTab(); if (t) { vault.tab = t.id; vault.selecting = false; vault.sel.clear(); renderVault(); } break; }
     case 'v-tab': vault.tab = b.dataset.id; vault.selecting = false; vault.sel.clear(); renderVault(); break;
     case 'v-newtab': { const t = await newTab(); if (t) { vault.tab = t.id; vault.selecting = false; vault.sel.clear(); renderVault(); } break; }
     case 'v-tabmenu': {

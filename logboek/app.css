@@ -456,3 +456,27 @@ input[type="date"].field { min-height: 46px; -webkit-appearance: none; appearanc
 .vpick-opt.danger { color: #f08a8a; }
 .vpick-opt.cancel { text-align: center; color: var(--text-2); margin-top: 6px; background: var(--surface-2); }
 .vfoot .ghost { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Galerij: zijmenu */
+.vhead-l { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.vmenu { flex: none; width: 44px; height: 44px; margin-top: 6px; border-radius: 14px; background: var(--surface); display: grid; place-items: center; transition: transform 120ms var(--ease), background 120ms; }
+.vmenu svg { width: 22px; height: 22px; fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+.vmenu:active { transform: scale(.92); background: var(--surface-2); }
+.vdrawer { position: fixed; inset: 0; z-index: 45; background: rgba(0, 0, 0, 0); transition: background 260ms var(--ease); }
+.vdrawer.open { background: rgba(0, 0, 0, .55); }
+.vdrawer-panel { position: absolute; top: 0; bottom: 0; left: 0; width: min(82%, 320px); display: flex; flex-direction: column;
+  background: var(--surface); box-shadow: 12px 0 40px rgba(0, 0, 0, .45);
+  padding: calc(env(safe-area-inset-top, 0px) + 14px) 10px calc(env(safe-area-inset-bottom, 0px) + 14px);
+  transform: translateX(-102%); transition: transform 260ms var(--ease); }
+.vdrawer.open .vdrawer-panel { transform: none; }
+.vdrawer-head { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 10px 14px; }
+.vdrawer-head b { font-family: var(--serif); font-size: 22px; font-weight: 600; }
+.vd-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.vd-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 13px 14px; border-radius: 14px; font-size: 16px; font-weight: 600; color: var(--text-2); }
+.vd-item span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vd-item em { font-style: normal; font-size: 13px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.vd-item.on { background: var(--surface-2); color: var(--text); }
+.vd-item.on em { color: var(--accent); }
+.vd-item:active { background: var(--surface-2); }
+.vd-new { margin-top: 8px; padding: 14px; border-radius: 14px; border: 1.5px dashed var(--line); color: var(--text-2); font-weight: 650; }
+.vd-new:active { background: var(--surface-2); }
