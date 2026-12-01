@@ -46,7 +46,9 @@ input, textarea, select { font: inherit; font-size: 16px; color: var(--text); }
 
 /* Het scherm vult altijd de hele telefoon, ook als app op het beginscherm */
 .app {
-  position: fixed; inset: 0;
+  position: fixed; top: 0; left: 0; right: 0;
+  height: 100%;
+  height: var(--app-h, calc(100dvh + env(safe-area-inset-top, 0px)));
   background:
     radial-gradient(80% 45% at 0% 0%, rgba(232, 163, 92, .13), transparent 70%),
     radial-gradient(70% 40% at 100% 100%, rgba(127, 179, 160, .07), transparent 70%),
@@ -130,7 +132,9 @@ h2.sec { font-family: var(--serif); font-size: 21px; font-weight: 600; margin: 2
 
 /* Log-scherm dat omhoog schuift */
 .sheet {
-  position: fixed; inset: 0; z-index: 20;
+  position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+  height: 100%;
+  height: var(--app-h, calc(100dvh + env(safe-area-inset-top, 0px)));
   display: flex; flex-direction: column;
   background: var(--bg);
   transform: translateY(100%); visibility: hidden;

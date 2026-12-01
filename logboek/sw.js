@@ -1,5 +1,5 @@
 // Bewaart de app op de telefoon zodat hij ook zonder internet werkt.
-const CACHE = 'logboek-v2';
+const CACHE = 'logboek-v3';
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
