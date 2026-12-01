@@ -592,7 +592,10 @@ function importBackup(text) {
   valid.forEach(e => { if (!e.id) e.id = uid(); if (!ids.has(e.id)) { data.entries.push(e); ids.add(e.id); added++; } });
   (d.customComplaints || []).forEach(c => { if (typeof c === 'string' && !data.customComplaints.includes(c)) data.customComplaints.push(c); });
   const extra = d.c || d.priv;
-  if (extra && extra.salt && extra.data && !localStorage.getItem('logboek.c') && !localStorage.getItem('logboek.priv')) localStorage.setItem('logboek.c', JSON.stringify(extra));
+  if (extra && extra.salt && extra.data && !localStorage.getItem('logboek.c') && !localStorage.getItem('logboek.priv')) {
+    localStorage.setItem('logboek.c', JSON.stringify(extra));
+    if (d.g && d.g.salt && d.g.g && !localStorage.getItem('logboek.g')) localStorage.setItem('logboek.g', JSON.stringify(d.g));
+  }
   persist();
   toast(added ? `${added} momenten teruggezet` : 'Alles stond er al in');
   renderMore();
@@ -677,7 +680,7 @@ document.addEventListener('click', async e => {
     /* meer */
     case 'backup': {
       const d = new Date();
-      const ok = await shareOrDownload(`logboek-backup-${dayKey(d)}.json`, JSON.stringify({ app: 'logboek', version: 1, exported: d.toISOString(), entries: data.entries, customComplaints: data.customComplaints, c: (() => { try { return JSON.parse(localStorage.getItem('logboek.c')); } catch (e) { return null; } })() }, null, 1), 'application/json');
+      const ok = await shareOrDownload(`logboek-backup-${dayKey(d)}.json`, JSON.stringify({ app: 'logboek', version: 1, exported: d.toISOString(), entries: data.entries, customComplaints: data.customComplaints, c: (() => { try { return JSON.parse(localStorage.getItem('logboek.c')); } catch (e) { return null; } })(), g: (() => { try { return JSON.parse(localStorage.getItem('logboek.g')); } catch (e) { return null; } })() }, null, 1), 'application/json');
       if (ok) { data.lastBackup = d.toISOString(); persist(); renderMore(); toast('Back-up gemaakt'); }
       break;
     }
@@ -690,7 +693,7 @@ document.addEventListener('click', async e => {
     case 'rmc': data.customComplaints = data.customComplaints.filter(c => c !== val); persist(); renderMore(); break;
     case 'wipe': {
       if (!confirm('Weet je zeker dat je ALLES wilt wissen? Dit kan niet ongedaan worden.')) break;
-      data = { entries: [], customComplaints: [], lastBackup: null }; persist(); try { ['logboek.c', 'logboek.f', 'logboek.priv', 'logboek.privFails'].forEach(k => localStorage.removeItem(k)); } catch (e) { } if (typeof vaultWipeDb === 'function') vaultWipeDb(); toast('Alles gewist'); renderMore(); break;
+      data = { entries: [], customComplaints: [], lastBackup: null }; persist(); try { ['logboek.c', 'logboek.f', 'logboek.g', 'logboek.gf', 'logboek.priv', 'logboek.privFails'].forEach(k => localStorage.removeItem(k)); } catch (e) { } if (typeof vaultWipeDb === 'function') vaultWipeDb(); toast('Alles gewist'); renderMore(); break;
     }
   }
 });

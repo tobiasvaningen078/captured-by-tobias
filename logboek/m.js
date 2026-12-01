@@ -1,49 +1,135 @@
 'use strict';
-/* ============ Extra verborgen fotopagina, versleuteld in IndexedDB ============ */
+/* ============ Galerij: extra verborgen, tweede slot, foto's en video's versleuteld in IndexedDB ============
+   Sleutel van de galerij = SHA-256(deel 1 + deel 2).
+   Deel 1 staat in het versleutelde verborgen deel (eerste code nodig).
+   Deel 2 staat versleuteld met de galerijcode (tweede code nodig).
+   Zonder beide codes is de galerij dus niet te openen. */
 const VDB_NAME = 'logboek-m';
-const vault = { key: null, items: null, urls: new Map(), viewing: null, viewUrl: null, gen: 0 };
+const VIDEO_MAX = 300 * 1024 * 1024;   /* 300 MB per video */
+const CHUNK = 4 * 1024 * 1024;         /* video's worden in stukken van 4 MB versleuteld */
+const vault = { key: null, g2: null, oldKey: null, changing: false, items: null, urls: new Map(), viewing: null, viewUrl: null, gen: 0 };
 
 /* --- database --- */
 function vdbOpen() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open(VDB_NAME, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('p', { keyPath: 'id' });
+    const r = indexedDB.open(VDB_NAME, 2);
+    r.onupgradeneeded = () => {
+      const db = r.result;
+      if (!db.objectStoreNames.contains('p')) db.createObjectStore('p', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('c')) db.createObjectStore('c', { keyPath: 'k' });
+    };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
   });
 }
-async function vdbAll() {
+async function vdbAll(store = 'p') {
   const db = await vdbOpen();
-  return new Promise((res, rej) => { const r = db.transaction('p').objectStore('p').getAll(); r.onsuccess = () => { db.close(); res(r.result); }; r.onerror = () => { db.close(); rej(r.error); }; });
+  return new Promise((res, rej) => { const r = db.transaction(store).objectStore(store).getAll(); r.onsuccess = () => { db.close(); res(r.result); }; r.onerror = () => { db.close(); rej(r.error); }; });
 }
-async function vdbWrite(fn) {
+async function vdbGet(store, key) {
   const db = await vdbOpen();
-  return new Promise((res, rej) => { const t = db.transaction('p', 'readwrite'); fn(t.objectStore('p')); t.oncomplete = () => { db.close(); res(); }; t.onerror = () => { db.close(); rej(t.error); }; t.onabort = () => { db.close(); rej(t.error); }; });
+  return new Promise((res, rej) => { const r = db.transaction(store).objectStore(store).get(key); r.onsuccess = () => { db.close(); res(r.result); }; r.onerror = () => { db.close(); rej(r.error); }; });
 }
-function vaultWipeDb() { try { indexedDB.deleteDatabase(VDB_NAME); } catch (e) { } vaultClear(); }
+async function vdbWrite(fn, store = 'p') {
+  const db = await vdbOpen();
+  return new Promise((res, rej) => {
+    const t = db.transaction(store, 'readwrite'); fn(t.objectStore(store));
+    t.oncomplete = () => { db.close(); res(); }; t.onerror = () => { db.close(); rej(t.error); }; t.onabort = () => { db.close(); rej(t.error); };
+  });
+}
+function vaultWipeDb() {
+  try { indexedDB.deleteDatabase(VDB_NAME); } catch (e) { }
+  try { localStorage.removeItem(GAL_KEY); } catch (e) { }
+  vaultClear();
+}
 
-/* --- sleutel: een willekeurige sleutel, zelf bewaard in het versleutelde deel --- */
-async function vaultGetKey() {
-  if (vault.key) return vault.key;
+/* --- sleutels --- */
+function galStored() { try { return JSON.parse(localStorage.getItem(GAL_KEY)); } catch (e) { return null; } }
+async function ensurePk() {
   if (!priv.data) throw new Error('vergrendeld');
-  if (!priv.data.pk) {
-    priv.data.pk = toB64(crypto.getRandomValues(new Uint8Array(32)));
-    if (!(await privSave())) throw new Error('opslaan');
-  }
-  vault.key = await crypto.subtle.importKey('raw', fromB64(priv.data.pk), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
-  return vault.key;
+  if (!priv.data.pk) { priv.data.pk = toB64(rnd(32)); if (!(await privSave())) throw new Error('opslaan'); }
+  return fromB64(priv.data.pk);
 }
-async function vEnc(buf) { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await vaultGetKey(), buf); return { iv, ct }; }
-async function vDec(iv, ct) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await vaultGetKey(), ct); }
+async function galCombine(g2) {
+  const pk = await ensurePk();
+  const both = new Uint8Array(64); both.set(pk, 0); both.set(g2, 32);
+  const h = await crypto.subtle.digest('SHA-256', both);
+  return crypto.subtle.importKey('raw', h, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+/* Foto's van vóór het tweede slot gebruikten alleen deel 1 */
+async function galOldKey() {
+  if (!vault.oldKey) vault.oldKey = await crypto.subtle.importKey('raw', await ensurePk(), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  return vault.oldKey;
+}
+async function vEnc(buf) { const iv = rnd(12); const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, vault.key, buf); return { iv, ct }; }
+async function vDec(iv, ct, it) { const key = it && it.k === 2 ? vault.key : await galOldKey(); return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct); }
+
+async function galSet(secret, mode) {
+  try {
+    await ensurePk();
+    const g2 = vault.g2 || rnd(32);
+    const salt = rnd(16);
+    const k2 = await privDeriveKey(secret, salt);
+    const iv = rnd(12);
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k2, g2);
+    const old = galStored();
+    localStorage.setItem(GAL_KEY, JSON.stringify({ v: 1, mode, salt: toB64(salt), iter: PRIV_ITER, m: !!(old && old.m), g: { iv: toB64(iv), ct: toB64(ct) } }));
+    vault.g2 = g2; vault.key = await galCombine(g2);
+    await galMigrateOnce();
+    return true;
+  } catch (e) { return false; }
+}
+async function galUnlock(secret) {
+  const st = galStored(); if (!st) return false;
+  try {
+    const k2 = await privDeriveKey(secret, fromB64(st.salt), st.iter || PRIV_ITER);
+    const g2 = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(st.g.iv) }, k2, fromB64(st.g.ct)));
+    vault.g2 = g2; vault.key = await galCombine(g2);
+    await galMigrateOnce();
+    return true;
+  } catch (e) { return false; }
+}
+async function galMigrateOnce() {
+  const st = galStored(); if (!st || st.m) return;
+  await galMigrate();
+  st.m = true; localStorage.setItem(GAL_KEY, JSON.stringify(st));
+}
+/* Oude foto's (alleen deel 1) opnieuw versleutelen met de sleutel die beide codes nodig heeft */
+async function galMigrate() {
+  const all = await vdbAll();
+  for (const it of all) {
+    if (it.k === 2 || it.type === 'video') continue;
+    const old = await galOldKey();
+    const full = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: it.iv }, old, it.ct);
+    const th = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: it.tiv }, old, it.tct);
+    const f = await vEnc(full), t = await vEnc(th);
+    await vdbWrite(s => s.put({ ...it, iv: f.iv, ct: f.ct, tiv: t.iv, tct: t.ct, k: 2 }));
+  }
+}
+
+CODES.gal = {
+  icon: '🖼️', stored: () => galStored(), failsKey: GAL_FAILS,
+  titles: { set1: 'Kies een galerijcode', change: 'Nieuwe galerijcode', set2: 'Herhaal de galerijcode', enter: 'Galerijcode' },
+  setLead: 'Dit is een tweede slot, alleen voor de galerij. Kies iets anders dan je eerste code.',
+  changing: () => !!vault.key,
+  set: (secret, mode) => galSet(secret, mode),
+  unlock: secret => galUnlock(secret),
+  onSet() { vault.changing = false; priv.lastTouch = Date.now(); },
+  onUnlock() { priv.lastTouch = Date.now(); },
+  cancel() { vault.changing = false; },
+  back() { priv.view = 'log'; vaultClear(); renderPriv(); view.scrollTop = 0; },
+  forgotText: "Zonder galerijcode zijn de foto's en video's niet meer te openen. Galerij wissen en een nieuwe galerijcode instellen? De rest blijft bewaard.",
+  wipe() { vaultWipeDb(); try { localStorage.removeItem(GAL_FAILS); } catch (e) { } },
+};
 
 function vaultClear() {
   vault.gen++;
   vault.urls.forEach(u => URL.revokeObjectURL(u)); vault.urls.clear();
-  vault.items = null; vault.key = null;
+  vault.items = null; vault.key = null; vault.g2 = null; vault.oldKey = null; vault.changing = false;
   closeViewer();
 }
 
-/* --- foto verkleinen --- */
+/* --- afbeeldingen verkleinen --- */
 function loadImg(file) {
   return new Promise((res, rej) => {
     const u = URL.createObjectURL(file); const i = new Image();
@@ -52,16 +138,47 @@ function loadImg(file) {
     i.src = u;
   });
 }
-function toJpeg(img, max, square, q) {
-  const w = img.naturalWidth, h = img.naturalHeight;
+function toJpeg(src, max, square, q) {
+  const w = src.naturalWidth || src.videoWidth || src.width, h = src.naturalHeight || src.videoHeight || src.height;
   let sx = 0, sy = 0, sw = w, sh = h;
   if (square) { const s = Math.min(w, h); sx = (w - s) / 2; sy = (h - s) / 2; sw = sh = s; }
   const sc = Math.min(1, max / Math.max(sw, sh));
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(sw * sc)); c.height = Math.max(1, Math.round(sh * sc));
-  c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  c.getContext('2d').drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
   return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('jpeg')), 'image/jpeg', q));
 }
+function placeholderThumb() {
+  const c = document.createElement('canvas'); c.width = c.height = 360;
+  const g = c.getContext('2d'); g.fillStyle = '#2a2420'; g.fillRect(0, 0, 360, 360);
+  g.fillStyle = '#bcae9e'; g.beginPath(); g.moveTo(150, 120); g.lineTo(250, 180); g.lineTo(150, 240); g.closePath(); g.fill();
+  return new Promise(res => c.toBlob(res, 'image/jpeg', 0.8));
+}
+function videoThumb(file) {
+  return new Promise(res => {
+    const u = URL.createObjectURL(file);
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    let done = false;
+    const finish = async ok => {
+      if (done) return; done = true;
+      let blob = null;
+      try { if (ok && v.videoWidth) blob = await toJpeg(v, 360, true, 0.72); } catch (e) { }
+      if (!blob) blob = await placeholderThumb();
+      const dur = isFinite(v.duration) ? v.duration : 0;
+      v.removeAttribute('src'); try { v.load(); } catch (e) { }
+      URL.revokeObjectURL(u);
+      res({ blob, dur });
+    };
+    v.onloadeddata = () => { try { v.currentTime = Math.min(1, (v.duration || 2) / 2); } catch (e) { finish(true); } };
+    v.onseeked = () => finish(true);
+    v.onerror = () => finish(false);
+    setTimeout(() => finish(true), 8000);
+    v.src = u;
+  });
+}
+const fmtDur = s => { s = Math.round(s || 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const fmtMB = b => `${nl(b / 1048576, b < 10485760 ? 1 : 0)} MB`;
 
 /* --- weergave --- */
 async function renderVault() {
@@ -69,25 +186,32 @@ async function renderVault() {
   if (!vault.items) {
     view.innerHTML = `<p class="lead" style="margin-top:40px;text-align:center">Openen…</p>`;
     try { vault.items = (await vdbAll()).sort((a, b) => b.created.localeCompare(a.created)); }
-    catch (e) { vault.items = []; toast('Foto-opslag niet beschikbaar'); }
-    if (gen !== vault.gen || !priv.data || priv.view !== 'photos') return;
+    catch (e) { vault.items = []; toast('Opslag niet beschikbaar'); }
+    if (gen !== vault.gen || !priv.data || priv.view !== 'photos' || !vault.key) return;
   }
   const items = vault.items;
+  const nV = items.filter(i => i.type === 'video').length, nP = items.length - nV;
+  const st = galStored();
   view.innerHTML = `
     <div class="privhead">
-      <div><p class="eyebrow">Extra verborgen</p><h1 class="title">Foto's</h1></div>
-      <button class="ghost lockbtn" data-act="v-back">‹ Terug</button>
+      <div><p class="eyebrow">Extra verborgen</p><h1 class="title">Galerij</h1></div>
+      <button class="ghost lockbtn" data-act="v-back">🔒 Sluit</button>
     </div>
-    <p class="lead">Versleuteld op deze telefoon. ${items.length} ${items.length === 1 ? 'foto' : "foto's"}.</p>
-    <button class="newbtn" data-act="v-add"><span class="plus">+</span><span><b>Foto's toevoegen</b><small>Uit je fotobibliotheek, camera of Bestanden</small></span></button>
+    <p class="lead">Versleuteld met beide codes. ${nP} ${nP === 1 ? 'foto' : "foto's"}, ${nV} ${nV === 1 ? 'video' : "video's"}.</p>
+    <button class="newbtn" data-act="v-add"><span class="plus">+</span><span><b>Toevoegen</b><small>Foto's en video's uit je bibliotheek, camera of Bestanden</small></span></button>
     <div id="vprog" class="hint" style="text-align:center;min-height:18px;margin:10px 0 0"></div>
-    ${items.length ? `<div class="vgrid">${items.map(it => `<button class="vthumb" data-act="v-open" data-id="${it.id}" aria-label="Foto bekijken"><img alt="" data-id="${it.id}"></button>`).join('')}</div>`
-      : '<div class="empty-note" style="margin-top:14px">Nog geen foto\'s.</div>'}
+    ${items.length ? `<div class="vgrid">${items.map(it => `<button class="vthumb ${it.type === 'video' ? 'video' : ''}" data-act="v-open" data-id="${it.id}" aria-label="${it.type === 'video' ? 'Video' : 'Foto'} bekijken"><img alt="" data-id="${it.id}">${it.type === 'video' ? `<span class="vdur">▶ ${fmtDur(it.dur)}</span>` : ''}</button>`).join('')}</div>`
+      : '<div class="empty-note" style="margin-top:14px">Nog niets toegevoegd.</div>'}
     <section class="mcard" style="margin-top:20px">
       <h3>Goed om te weten</h3>
-      <p>Een foto die je hier toevoegt, blijft ook in je gewone fotobibliotheek staan. Wil je hem daar weg, verwijder hem dan zelf in de Foto's-app (en daarna uit "Recent verwijderd").</p>
-      <p>Foto's zitten niet in de gewone back-up. Maak hieronder een aparte foto-back-up, die is ook versleuteld. Terugzetten werkt alleen samen met je gewone back-up en je code.</p>
-      <div class="btnrow"><button class="ghost" data-act="v-backup">Foto-back-up maken</button><button class="ghost" data-act="v-restore">Terugzetten</button></div>
+      <p>Wat je hier toevoegt, blijft ook in je gewone fotobibliotheek staan. Wil je het daar weg, verwijder het dan zelf in de Foto's-app en daarna uit "Recent verwijderd".</p>
+      <p>Video's tot ${VIDEO_MAX / 1048576} MB per stuk. De galerij gaat op slot zodra je hem verlaat.</p>
+      <div class="btnrow"><button class="ghost" data-act="v-change">${st?.mode === 'pass' ? 'Galerijwachtwoord' : 'Galerijcode'} wijzigen</button></div>
+    </section>
+    <section class="mcard">
+      <h3>Back-up van de galerij</h3>
+      <p>Een apart bestand, volledig versleuteld. Terugzetten kan alleen met je gewone back-up en beide codes. Bij veel video's kan het bestand groot worden.</p>
+      <div class="btnrow"><button class="ghost" data-act="v-backup">Back-up maken</button><button class="ghost" data-act="v-restore">Terugzetten</button></div>
     </section>`;
   loadThumbs(gen);
 }
@@ -96,8 +220,8 @@ async function loadThumbs(gen) {
   for (const it of vault.items || []) {
     if (gen !== vault.gen) return;
     let url = vault.urls.get(it.id);
-    if (!url) {
-      try { const buf = await vDec(it.tiv, it.tct); url = URL.createObjectURL(new Blob([buf], { type: 'image/jpeg' })); }
+    if (url === undefined) {
+      try { const buf = await vDec(it.tiv, it.tct, it); url = URL.createObjectURL(new Blob([buf], { type: 'image/jpeg' })); }
       catch (e) { url = ''; }
       if (gen !== vault.gen) { if (url) URL.revokeObjectURL(url); return; }
       vault.urls.set(it.id, url);
@@ -107,103 +231,212 @@ async function loadThumbs(gen) {
   }
 }
 
-/* --- foto's toevoegen --- */
+/* --- toevoegen --- */
 const vInput = document.createElement('input');
-vInput.type = 'file'; vInput.accept = 'image/*'; vInput.multiple = true; vInput.hidden = true;
+vInput.type = 'file'; vInput.accept = 'image/*,video/*'; vInput.multiple = true; vInput.hidden = true;
 document.body.appendChild(vInput);
 vInput.addEventListener('cancel', () => { priv.picking = 0; });
+
+async function addPhoto(file) {
+  const img = await loadImg(file);
+  const full = await toJpeg(img, 2048, false, 0.85);
+  const thumb = await toJpeg(img, 360, true, 0.72);
+  const f = await vEnc(await full.arrayBuffer());
+  const t = await vEnc(await thumb.arrayBuffer());
+  const item = { id: uid(), created: new Date().toISOString(), type: 'photo', k: 2, iv: f.iv, ct: f.ct, tiv: t.iv, tct: t.ct };
+  await vdbWrite(s => s.put(item));
+  return item;
+}
+async function addVideo(file, onProg, gen) {
+  if (file.size > VIDEO_MAX) throw new Error('te groot');
+  const { blob, dur } = await videoThumb(file);
+  const id = uid();
+  const parts = Math.max(1, Math.ceil(file.size / CHUNK));
+  try {
+    for (let i = 0; i < parts; i++) {
+      if (gen !== vault.gen || !vault.key) throw new Error('vergrendeld');
+      const buf = await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer();
+      const e = await vEnc(buf);
+      await vdbWrite(s => s.put({ k: `${id}:${i}`, iv: e.iv, ct: e.ct }), 'c');
+      onProg((i + 1) / parts);
+    }
+    const t = await vEnc(await blob.arrayBuffer());
+    const item = { id, created: new Date().toISOString(), type: 'video', k: 2, mime: file.type || 'video/mp4', size: file.size, dur, parts, tiv: t.iv, tct: t.ct };
+    await vdbWrite(s => s.put(item));
+    return item;
+  } catch (err) {
+    try { await vdbWrite(s => { for (let i = 0; i < parts; i++) s.delete(`${id}:${i}`); }, 'c'); } catch (e) { }
+    throw err;
+  }
+}
+
 vInput.addEventListener('change', async () => {
   const files = [...vInput.files]; vInput.value = '';
   priv.picking = 0; priv.lastTouch = Date.now();
   if (!files.length) return;
-  if (!priv.data) { toast('Vergrendeld. Probeer het opnieuw.'); return; }
+  if (!priv.data || !vault.key) { toast('Vergrendeld. Probeer het opnieuw.'); return; }
   const gen = vault.gen;
   priv.busyVault = true;
-  let ok = 0, fail = 0;
+  let ok = 0, fail = 0, big = 0;
   for (let i = 0; i < files.length; i++) {
-    if (gen !== vault.gen || !priv.data) break;
-    const prog = $('#vprog'); if (prog) prog.textContent = `Foto ${i + 1} van ${files.length} versleutelen…`;
+    if (gen !== vault.gen || !vault.key) break;
+    const file = files[i];
+    const label = `${i + 1} van ${files.length}`;
+    const prog = t => { const p = $('#vprog'); if (p) p.textContent = t; priv.lastTouch = Date.now(); };
     try {
-      const img = await loadImg(files[i]);
-      const full = await toJpeg(img, 2048, false, 0.85);
-      const thumb = await toJpeg(img, 360, true, 0.72);
-      const f = await vEnc(await full.arrayBuffer());
-      const t = await vEnc(await thumb.arrayBuffer());
-      const item = { id: uid(), created: new Date().toISOString(), iv: f.iv, ct: f.ct, tiv: t.iv, tct: t.ct };
-      await vdbWrite(s => s.put(item));
-      if (vault.items) vault.items.unshift(item);
+      let item;
+      if ((file.type || '').startsWith('video/') || /\.(mov|mp4|m4v|3gp)$/i.test(file.name)) {
+        if (file.size > VIDEO_MAX) { big++; continue; }
+        prog(`Video ${label} versleutelen…`);
+        item = await addVideo(file, f => prog(`Video ${label} versleutelen… ${Math.round(f * 100)}%`), gen);
+      } else {
+        prog(`Foto ${label} versleutelen…`);
+        item = await addPhoto(file);
+      }
+      if (vault.items && gen === vault.gen) vault.items.unshift(item);
       ok++;
     } catch (e) { fail++; }
   }
   priv.busyVault = false; priv.lastTouch = Date.now();
-  if (gen !== vault.gen || !priv.data) return;
-  toast(fail ? `${ok} toegevoegd, ${fail} mislukt` : `${ok} ${ok === 1 ? 'foto' : "foto's"} toegevoegd 🔒`);
+  if (gen !== vault.gen || !vault.key) return;
+  let msg = `${ok} toegevoegd 🔒`;
+  if (fail) msg += `, ${fail} mislukt`;
+  if (big) msg += `, ${big} te groot (max ${VIDEO_MAX / 1048576} MB)`;
+  toast(msg);
   if (tab === 'priv' && priv.view === 'photos') renderVault();
 });
 
 /* --- bekijken --- */
 function closeViewer() {
-  const v = document.getElementById('viewer'); if (v) v.remove();
+  const v = document.getElementById('viewer');
+  if (v) { const vid = v.querySelector('video'); if (vid) { try { vid.pause(); vid.removeAttribute('src'); vid.load(); } catch (e) { } } v.remove(); }
   if (vault.viewUrl) URL.revokeObjectURL(vault.viewUrl);
   vault.viewUrl = null; vault.viewing = null;
+  priv.busyVault = false;
 }
 async function openViewer(id) {
   const items = vault.items || []; const idx = items.findIndex(x => x.id === id);
   if (idx < 0) return;
   const it = items[idx];
   const gen = vault.gen;
-  let v = document.getElementById('viewer');
-  if (!v) { v = document.createElement('div'); v.id = 'viewer'; v.className = 'viewer'; document.body.appendChild(v); }
+  closeViewer();
+  const v = document.createElement('div'); v.id = 'viewer'; v.className = 'viewer'; document.body.appendChild(v);
+  const isVid = it.type === 'video';
   v.innerHTML = `
-    <div class="vbar"><button class="vbtn" data-act="v-close" aria-label="Sluiten">✕</button><span>${idx + 1} / ${items.length}</span><span style="width:44px"></span></div>
-    <div class="vimg"><img alt="" src="${vault.urls.get(id) || ''}"></div>
+    <div class="vbar"><button class="vbtn" data-act="v-close" aria-label="Sluiten">✕</button><span>${idx + 1} / ${items.length}${isVid ? ` · ${fmtMB(it.size || 0)}` : ''}</span><span style="width:44px"></span></div>
+    <div class="vimg">${isVid ? `<div class="vload">Video ontsleutelen…</div>` : `<img alt="" src="${vault.urls.get(id) || ''}">`}</div>
     <button class="vnav prev" data-act="v-prev" aria-label="Vorige" ${idx === 0 ? 'hidden' : ''}>‹</button>
     <button class="vnav next" data-act="v-next" aria-label="Volgende" ${idx === items.length - 1 ? 'hidden' : ''}>›</button>
     <div class="vfoot"><button class="ghost" data-act="v-share">Bewaar of deel</button><button class="ghost danger" data-act="v-del">Wis</button></div>`;
   vault.viewing = id;
   try {
-    const buf = await vDec(it.iv, it.ct);
+    let blob;
+    if (isVid) {
+      priv.busyVault = true;
+      const parts = [];
+      for (let i = 0; i < it.parts; i++) {
+        if (gen !== vault.gen || vault.viewing !== id) return;
+        const rec = await vdbGet('c', `${id}:${i}`);
+        parts.push(await vDec(rec.iv, rec.ct, it));
+        const l = v.querySelector('.vload'); if (l) l.textContent = `Video ontsleutelen… ${Math.round((i + 1) / it.parts * 100)}%`;
+        priv.lastTouch = Date.now();
+      }
+      blob = new Blob(parts, { type: it.mime || 'video/mp4' });
+      priv.busyVault = false;
+    } else {
+      blob = new Blob([await vDec(it.iv, it.ct, it)], { type: 'image/jpeg' });
+    }
     if (gen !== vault.gen || vault.viewing !== id) return;
-    if (vault.viewUrl) URL.revokeObjectURL(vault.viewUrl);
-    vault.viewUrl = URL.createObjectURL(new Blob([buf], { type: 'image/jpeg' }));
-    const img = v.querySelector('.vimg img'); if (img) img.src = vault.viewUrl;
-  } catch (e) { toast('Deze foto kan niet worden geopend'); }
+    vault.viewUrl = URL.createObjectURL(blob);
+    const box = v.querySelector('.vimg');
+    if (isVid) box.innerHTML = `<video controls playsinline preload="auto" src="${vault.viewUrl}"></video>`;
+    else { const img = box.querySelector('img'); if (img) img.src = vault.viewUrl; }
+  } catch (e) { priv.busyVault = false; toast('Dit kan niet worden geopend'); }
 }
 function viewStep(d) {
   const items = vault.items || []; const i = items.findIndex(x => x.id === vault.viewing);
   const n = items[i + d]; if (n) openViewer(n.id);
 }
-/* vegen in de fotoweergave */
 let vsx = null;
-document.addEventListener('pointerdown', e => { if (e.target.closest('.vimg')) vsx = e.clientX; }, true);
+document.addEventListener('pointerdown', e => { vsx = e.target.closest('.vimg img') ? e.clientX : null; }, true);
 document.addEventListener('pointerup', e => { if (vsx != null && e.target.closest('.viewer')) { const dx = e.clientX - vsx; if (Math.abs(dx) > 50) viewStep(dx < 0 ? 1 : -1); } vsx = null; }, true);
 
-/* --- back-up van foto's --- */
+async function vaultDelete(it) {
+  await vdbWrite(s => s.delete(it.id));
+  if (it.type === 'video') await vdbWrite(s => { for (let i = 0; i < it.parts; i++) s.delete(`${it.id}:${i}`); }, 'c');
+}
+
+/* --- back-up: één versleuteld bestand (ook de inhoudsopgave is versleuteld) --- */
 async function vaultBackup() {
   const all = await vdbAll();
-  if (!all.length) { toast("Nog geen foto's"); return; }
-  const out = all.map(it => ({ id: it.id, created: it.created, iv: toB64(it.iv), ct: toB64(it.ct), tiv: toB64(it.tiv), tct: toB64(it.tct) }));
-  await shareOrDownload(`logboek-m-${dayKey(new Date())}.json`, JSON.stringify({ app: 'logboek-m', v: 1, items: out }), 'application/json');
+  if (!all.length) { toast('Nog niets om te bewaren'); return; }
+  const header = { app: 'logboek-m', v: 2, items: [] };
+  const parts = [];
+  for (const it of all) {
+    const h = { id: it.id, created: it.created, type: it.type || 'photo', k: it.k || 1, tiv: toB64(it.tiv), tlen: it.tct.byteLength };
+    parts.push(it.tct);
+    if (it.type === 'video') {
+      Object.assign(h, { mime: it.mime, size: it.size, dur: it.dur, parts: it.parts, chunks: [] });
+      for (let i = 0; i < it.parts; i++) { const rec = await vdbGet('c', `${it.id}:${i}`); h.chunks.push({ iv: toB64(rec.iv), len: rec.ct.byteLength }); parts.push(rec.ct); }
+    } else { h.iv = toB64(it.iv); h.len = it.ct.byteLength; parts.push(it.ct); }
+    header.items.push(h);
+  }
+  const hiv = rnd(12);
+  const hct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: hiv }, vault.key, tEnc.encode(JSON.stringify(header))));
+  const pre = new Uint8Array(8); pre.set(tEnc.encode('LBM2')); new DataView(pre.buffer).setUint32(4, 12 + hct.length);
+  const blob = new Blob([pre, hiv, hct, ...parts], { type: 'application/octet-stream' });
+  await shareOrDownload(`logboek-m-${dayKey(new Date())}.lbm`, blob, 'application/octet-stream');
+}
+async function vaultRestore(file) {
+  const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+  if (tDec.decode(head.slice(0, 4)) !== 'LBM2') return vaultRestoreOld(file);
+  const len = new DataView(head.buffer).getUint32(4);
+  const hb = new Uint8Array(await file.slice(8, 8 + len).arrayBuffer());
+  let header;
+  try { header = JSON.parse(tDec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: hb.slice(0, 12) }, vault.key, hb.slice(12)))); }
+  catch (e) { toast('Deze back-up hoort bij andere codes'); return; }
+  const have = new Set((await vdbAll()).map(x => x.id));
+  let off = 8 + len, added = 0;
+  const p = $('#vprog');
+  for (const [n, h] of header.items.entries()) {
+    if (p) p.textContent = `Terugzetten ${n + 1} van ${header.items.length}…`;
+    priv.lastTouch = Date.now();
+    const tct = await file.slice(off, off + h.tlen).arrayBuffer(); off += h.tlen;
+    const item = { id: h.id, created: h.created, type: h.type, k: h.k === 2 ? 2 : undefined, tiv: fromB64(h.tiv), tct };
+    if (h.type === 'video') {
+      Object.assign(item, { mime: h.mime, size: h.size, dur: h.dur, parts: h.parts });
+      for (let i = 0; i < h.chunks.length; i++) {
+        const c = h.chunks[i]; const ct = await file.slice(off, off + c.len).arrayBuffer(); off += c.len;
+        if (!have.has(h.id)) await vdbWrite(s => s.put({ k: `${h.id}:${i}`, iv: fromB64(c.iv), ct }), 'c');
+      }
+    } else { item.iv = fromB64(h.iv); item.ct = await file.slice(off, off + h.len).arrayBuffer(); off += h.len; }
+    if (!have.has(h.id)) { await vdbWrite(s => s.put(item)); added++; }
+  }
+  if (p) p.textContent = '';
+  vault.items = null;
+  toast(added ? `${added} teruggezet` : 'Alles stond er al in');
+}
+async function vaultRestoreOld(file) {
+  let d; try { d = JSON.parse(await file.text()); } catch (e) { toast('Dit bestand kan ik niet lezen'); return; }
+  if (!d || d.app !== 'logboek-m' || !Array.isArray(d.items)) { toast('Dit is geen galerij-back-up'); return; }
+  const have = new Set((await vdbAll()).map(x => x.id));
+  const add = d.items.filter(x => x && x.id && !have.has(x.id));
+  await vdbWrite(s => add.forEach(x => s.put({ id: x.id, created: x.created, type: 'photo', iv: fromB64(x.iv), ct: fromB64(x.ct).buffer, tiv: fromB64(x.tiv), tct: fromB64(x.tct).buffer })));
+  await galMigrate();
+  vault.items = null;
+  toast(add.length ? `${add.length} teruggezet` : 'Alles stond er al in');
 }
 const vRestoreInput = document.createElement('input');
-vRestoreInput.type = 'file'; vRestoreInput.accept = 'application/json,.json'; vRestoreInput.hidden = true;
+vRestoreInput.type = 'file'; vRestoreInput.hidden = true;
 document.body.appendChild(vRestoreInput);
 vRestoreInput.addEventListener('cancel', () => { priv.picking = 0; });
-vRestoreInput.addEventListener('change', () => {
+vRestoreInput.addEventListener('change', async () => {
   const f = vRestoreInput.files[0]; vRestoreInput.value = ''; priv.picking = 0; priv.lastTouch = Date.now();
-  if (!f || !priv.data) return;
-  const r = new FileReader();
-  r.onload = async () => {
-    let d; try { d = JSON.parse(r.result); } catch (e) { toast('Dit bestand kan ik niet lezen'); return; }
-    if (!d || d.app !== 'logboek-m' || !Array.isArray(d.items)) { toast('Dit is geen foto-back-up'); return; }
-    const have = new Set((await vdbAll()).map(x => x.id));
-    const add = d.items.filter(x => x && x.id && !have.has(x.id));
-    await vdbWrite(s => add.forEach(x => s.put({ id: x.id, created: x.created, iv: fromB64(x.iv), ct: fromB64(x.ct).buffer, tiv: fromB64(x.tiv), tct: fromB64(x.tct).buffer })));
-    vault.items = null;
-    toast(add.length ? `${add.length} foto's teruggezet` : 'Alles stond er al in');
-    if (tab === 'priv' && priv.view === 'photos') renderVault();
-  };
-  r.readAsText(f);
+  if (!f || !vault.key) return;
+  priv.busyVault = true;
+  try { await vaultRestore(f); } catch (e) { toast('Terugzetten mislukt'); }
+  priv.busyVault = false; priv.lastTouch = Date.now();
+  if (tab === 'priv' && priv.view === 'photos' && vault.key) renderVault();
 });
 
 /* --- klikken --- */
@@ -211,32 +444,36 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act^="v-"]');
   if (!b) return;
   switch (b.dataset.act) {
-    case 'v-back': priv.view = 'log'; closeViewer(); renderPriv(); view.scrollTop = 0; break;
+    case 'v-back': CODES.gal.back(); break;
     case 'v-add': priv.picking = Date.now(); vInput.click(); break;
     case 'v-open': openViewer(b.dataset.id); break;
     case 'v-close': closeViewer(); break;
     case 'v-prev': viewStep(-1); break;
     case 'v-next': viewStep(1); break;
+    case 'v-change': vault.changing = true; codeReset('gal', 'set1'); renderPriv(); view.scrollTop = 0; break;
     case 'v-share': {
       if (!vault.viewUrl) break;
+      const it = (vault.items || []).find(x => x.id === vault.viewing);
       const blob = await (await fetch(vault.viewUrl)).blob();
+      const ext = it?.type === 'video' ? ((it.mime || '').includes('quicktime') ? 'mov' : 'mp4') : 'jpg';
       priv.picking = Date.now();
-      await shareOrDownload(`foto-${dayKey(new Date())}.jpg`, blob, 'image/jpeg');
+      await shareOrDownload(`${it?.type === 'video' ? 'video' : 'foto'}-${dayKey(new Date())}.${ext}`, blob, blob.type);
       priv.picking = 0; priv.lastTouch = Date.now();
       break;
     }
     case 'v-del': {
-      if (!confirm('Deze foto wissen?')) break;
-      const id = vault.viewing;
-      const items = vault.items || []; const i = items.findIndex(x => x.id === id);
-      await vdbWrite(s => s.delete(id));
-      const u = vault.urls.get(id); if (u) URL.revokeObjectURL(u); vault.urls.delete(id);
+      if (!confirm('Dit wissen?')) break;
+      const items = vault.items || []; const i = items.findIndex(x => x.id === vault.viewing);
+      if (i < 0) break;
+      const it = items[i];
+      await vaultDelete(it);
+      const u = vault.urls.get(it.id); if (u) URL.revokeObjectURL(u); vault.urls.delete(it.id);
       items.splice(i, 1);
       const nxt = items[i] || items[i - 1];
       if (nxt) openViewer(nxt.id); else closeViewer();
       renderVault(); toast('Gewist'); break;
     }
-    case 'v-backup': priv.picking = Date.now(); try { await vaultBackup(); } finally { priv.picking = 0; priv.lastTouch = Date.now(); } break;
+    case 'v-backup': priv.picking = Date.now(); priv.busyVault = true; try { await vaultBackup(); } catch (er) { toast('Back-up mislukt'); } finally { priv.picking = 0; priv.busyVault = false; priv.lastTouch = Date.now(); } break;
     case 'v-restore': priv.picking = Date.now(); vRestoreInput.click(); break;
   }
 });
