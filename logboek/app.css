@@ -426,3 +426,33 @@ input[type="date"].field { min-height: 46px; -webkit-appearance: none; appearanc
 .layers { margin: 4px 0 0; padding-left: 20px; color: var(--text-2); font-size: 14px; }
 .layers li { margin-bottom: 6px; }
 .layers b { color: var(--text); }
+
+/* Galerij: tabjes, selecteren, keuzelijst */
+.vtabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 4px -20px 14px; padding: 2px 20px; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.vtabs::-webkit-scrollbar { display: none; }
+.vtab { flex: none; padding: 9px 14px; border-radius: 999px; border: 1.5px solid var(--line); color: var(--text-2); font-weight: 650; font-size: 14px; white-space: nowrap; transition: background 180ms, color 180ms, border-color 180ms; }
+.vtab span { font-weight: 500; opacity: .7; margin-left: 2px; font-variant-numeric: tabular-nums; }
+.vtab.on { background: var(--text); border-color: var(--text); color: var(--ink); }
+.vtab.add { width: 40px; padding: 9px 0; font-size: 18px; line-height: 1; border-style: dashed; }
+.vtab:active { transform: scale(.95); }
+.vtabhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.vtabhead h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vtabhead > span { display: flex; gap: 6px; flex: none; }
+.ghost.small { padding: 8px 12px; font-size: 14px; border-radius: 12px; }
+.ghost:disabled { opacity: .4; }
+.vselbar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 6px; padding: 8px 10px; margin-bottom: 10px; border-radius: 14px; background: var(--surface-2); box-shadow: 0 8px 20px rgba(0, 0, 0, .35); }
+.vselbar span { flex: 1; font-size: 14px; font-weight: 650; }
+.vgrid { margin-top: 0; }
+.vcheck { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; background: rgba(0, 0, 0, .25); }
+.vthumb.picked img { opacity: .55; transform: scale(.92); border-radius: 8px; transition: transform 160ms var(--ease), opacity 160ms; }
+.vthumb.picked .vcheck { background: var(--accent); border-color: var(--accent); }
+.vthumb.picked .vcheck::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink); font-size: 13px; font-weight: 800; }
+.vpicker { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .55); display: flex; align-items: flex-end; justify-content: center; animation: vfade 160ms var(--ease); }
+.vpick-sheet { width: 100%; max-width: 560px; max-height: 75%; overflow-y: auto; background: var(--surface); border-radius: 22px 22px 0 0; padding: 18px 16px calc(env(safe-area-inset-bottom, 0px) + 14px); animation: sheetup 260ms var(--ease); }
+@keyframes sheetup { from { transform: translateY(40px); } to { transform: none; } }
+.vpick-sheet h3 { margin: 0 4px 10px; font-family: var(--serif); font-size: 19px; font-weight: 600; }
+.vpick-opt { display: block; width: 100%; text-align: left; padding: 14px 14px; border-radius: 14px; font-size: 16px; font-weight: 600; }
+.vpick-opt:active { background: var(--surface-2); }
+.vpick-opt.danger { color: #f08a8a; }
+.vpick-opt.cancel { text-align: center; color: var(--text-2); margin-top: 6px; background: var(--surface-2); }
+.vfoot .ghost { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -7,7 +7,8 @@
 const VDB_NAME = 'logboek-m';
 const VIDEO_MAX = 300 * 1024 * 1024;   /* 300 MB per video */
 const CHUNK = 4 * 1024 * 1024;         /* video's worden in stukken van 4 MB versleuteld */
-const vault = { key: null, g2: null, oldKey: null, changing: false, items: null, urls: new Map(), viewing: null, viewUrl: null, gen: 0 };
+const vault = { key: null, g2: null, oldKey: null, changing: false, items: null, urls: new Map(), viewing: null, viewUrl: null, gen: 0, tabs: null, tab: 'all', selecting: false, sel: new Set() };
+const GAL_TABS = 'logboek.gt';   /* tabjes, versleuteld met de galerijsleutel */
 
 /* --- database --- */
 function vdbOpen() {
@@ -39,7 +40,7 @@ async function vdbWrite(fn, store = 'p') {
 }
 function vaultWipeDb() {
   try { indexedDB.deleteDatabase(VDB_NAME); } catch (e) { }
-  try { localStorage.removeItem(GAL_KEY); } catch (e) { }
+  try { localStorage.removeItem(GAL_KEY); localStorage.removeItem(GAL_TABS); } catch (e) { }
   vaultClear();
 }
 
@@ -126,6 +127,8 @@ function vaultClear() {
   vault.gen++;
   vault.urls.forEach(u => URL.revokeObjectURL(u)); vault.urls.clear();
   vault.items = null; vault.key = null; vault.g2 = null; vault.oldKey = null; vault.changing = false;
+  vault.tabs = null; vault.tab = 'all'; vault.selecting = false; vault.sel.clear();
+  closePicker();
   closeViewer();
 }
 
@@ -180,6 +183,69 @@ function videoThumb(file) {
 const fmtDur = s => { s = Math.round(s || 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const fmtMB = b => `${nl(b / 1048576, b < 10485760 ? 1 : 0)} MB`;
 
+/* --- tabjes --- */
+async function galTabsLoad() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(GAL_TABS));
+    if (!raw) return [];
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(raw.iv) }, vault.key, fromB64(raw.ct));
+    return JSON.parse(tDec.decode(pt));
+  } catch (e) { return []; }
+}
+async function galTabsSave() {
+  const iv = rnd(12);
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, vault.key, tEnc.encode(JSON.stringify(vault.tabs)));
+  localStorage.setItem(GAL_TABS, JSON.stringify({ iv: toB64(iv), ct: toB64(ct) }));
+}
+const curTab = () => vault.tab !== 'all' && (vault.tabs || []).some(t => t.id === vault.tab) ? vault.tab : undefined;
+function visibleItems() {
+  const items = vault.items || [];
+  return vault.tab === 'all' ? items : items.filter(i => i.tab === vault.tab);
+}
+async function setItemsTab(ids, tabId) {
+  const set = new Set(ids);
+  const changed = (vault.items || []).filter(i => set.has(i.id));
+  changed.forEach(i => { if (tabId) i.tab = tabId; else delete i.tab; });
+  await vdbWrite(s => changed.forEach(i => s.put(i)));
+}
+async function newTab() {
+  const name = (prompt('Naam van het nieuwe tabje') || '').trim().slice(0, 40);
+  if (!name) return null;
+  const t = { id: uid(), name };
+  vault.tabs.push(t); await galTabsSave();
+  return t;
+}
+
+/* --- keuzelijst (verplaatsen, tabje beheren) --- */
+function closePicker() { const p = document.getElementById('vpicker'); if (p) p.remove(); }
+function showPicker(title, options) {
+  closePicker();
+  const p = document.createElement('div'); p.id = 'vpicker'; p.className = 'vpicker';
+  p.innerHTML = `<div class="vpick-sheet"><h3>${esc(title)}</h3>${options.map((o, i) => `<button class="vpick-opt ${o.danger ? 'danger' : ''} ${o.on ? 'on' : ''}" data-pick="${i}">${esc(o.label)}</button>`).join('')}<button class="vpick-opt cancel" data-pick="x">Annuleren</button></div>`;
+  p.addEventListener('click', async e => {
+    if (e.target === p) return closePicker();
+    const b = e.target.closest('[data-pick]'); if (!b) return;
+    closePicker();
+    if (b.dataset.pick !== 'x') await options[+b.dataset.pick].run();
+  });
+  document.body.appendChild(p);
+}
+function moveChooser(ids) {
+  const opts = (vault.tabs || []).map(t => ({ label: t.name, run: () => doMove(ids, t.id) }));
+  opts.push({ label: '+ Nieuw tabje', run: async () => { const t = await newTab(); if (t) await doMove(ids, t.id); } });
+  opts.push({ label: 'Uit tabje halen (alleen in Alles)', run: () => doMove(ids, null) });
+  showPicker(ids.length === 1 ? 'Verplaats naar tabje' : `${ids.length} verplaatsen naar tabje`, opts);
+}
+async function doMove(ids, tabId) {
+  await setItemsTab(ids, tabId);
+  const name = tabId ? vault.tabs.find(t => t.id === tabId)?.name : 'Alles';
+  toast(`Verplaatst naar ${name}`);
+  vault.selecting = false; vault.sel.clear();
+  if (vault.viewing && !visibleItems().some(i => i.id === vault.viewing)) closeViewer();
+  if (document.getElementById('viewer')) openViewer(vault.viewing);
+  renderVault();
+}
+
 /* --- weergave --- */
 async function renderVault() {
   const gen = vault.gen;
@@ -189,8 +255,16 @@ async function renderVault() {
     catch (e) { vault.items = []; toast('Opslag niet beschikbaar'); }
     if (gen !== vault.gen || !priv.data || priv.view !== 'photos' || !vault.key) return;
   }
-  const items = vault.items;
-  const nV = items.filter(i => i.type === 'video').length, nP = items.length - nV;
+  if (!vault.tabs) {
+    vault.tabs = await galTabsLoad();
+    if (gen !== vault.gen || !vault.key) return;
+  }
+  if (vault.tab !== 'all' && !vault.tabs.some(t => t.id === vault.tab)) vault.tab = 'all';
+  const all = vault.items;
+  const items = visibleItems();
+  const nV = all.filter(i => i.type === 'video').length, nP = all.length - nV;
+  const cnt = id => all.filter(i => i.tab === id).length;
+  const curName = vault.tabs.find(t => t.id === vault.tab)?.name;
   const st = galStored();
   view.innerHTML = `
     <div class="privhead">
@@ -198,10 +272,23 @@ async function renderVault() {
       <button class="ghost lockbtn" data-act="v-back">🔒 Sluit</button>
     </div>
     <p class="lead">Versleuteld met beide codes. ${nP} ${nP === 1 ? 'foto' : "foto's"}, ${nV} ${nV === 1 ? 'video' : "video's"}.</p>
-    <button class="newbtn" data-act="v-add"><span class="plus">+</span><span><b>Toevoegen</b><small>Foto's en video's uit je bibliotheek, camera of Bestanden</small></span></button>
+    <div class="vtabs" role="tablist">
+      <button class="vtab ${vault.tab === 'all' ? 'on' : ''}" data-act="v-tab" data-id="all" role="tab">Alles <span>${all.length}</span></button>
+      ${vault.tabs.map(t => `<button class="vtab ${vault.tab === t.id ? 'on' : ''}" data-act="v-tab" data-id="${t.id}" role="tab">${esc(t.name)} <span>${cnt(t.id)}</span></button>`).join('')}
+      <button class="vtab add" data-act="v-newtab" aria-label="Nieuw tabje">+</button>
+    </div>
+    <div class="vtabhead">
+      <h2 class="sec" style="margin:0">${vault.tab === 'all' ? 'Overzicht van alles' : esc(curName)}</h2>
+      <span>
+        ${vault.tab !== 'all' ? `<button class="ghost small" data-act="v-tabmenu" aria-label="Tabje beheren">⋯</button>` : ''}
+        ${items.length ? `<button class="ghost small" data-act="v-select">${vault.selecting ? 'Klaar' : 'Selecteer'}</button>` : ''}
+      </span>
+    </div>
+    ${vault.selecting ? `<div class="vselbar"><span>${vault.sel.size} geselecteerd</span><button class="ghost small" data-act="v-selall">${vault.sel.size === items.length ? 'Niets' : 'Alles'}</button><button class="ghost small" data-act="v-selmove" ${vault.sel.size ? '' : 'disabled'}>Verplaats</button><button class="ghost small danger" data-act="v-seldel" ${vault.sel.size ? '' : 'disabled'}>Wis</button></div>` : ''}
+    ${items.length ? `<div class="vgrid ${vault.selecting ? 'selecting' : ''}">${items.map(it => `<button class="vthumb ${it.type === 'video' ? 'video' : ''} ${vault.sel.has(it.id) ? 'picked' : ''}" data-act="v-open" data-id="${it.id}" aria-label="${it.type === 'video' ? 'Video' : 'Foto'} bekijken"><img alt="" data-id="${it.id}">${it.type === 'video' ? `<span class="vdur">▶ ${fmtDur(it.dur)}</span>` : ''}${vault.selecting ? '<i class="vcheck"></i>' : ''}</button>`).join('')}</div>`
+      : `<div class="empty-note" style="margin-top:14px">${vault.tab === 'all' ? 'Nog niets toegevoegd.' : 'Dit tabje is nog leeg. Tik op Toevoegen, of verplaats iets hierheen vanuit Alles.'}</div>`}
+    <button class="newbtn" style="margin-top:16px" data-act="v-add"><span class="plus">+</span><span><b>Toevoegen${curName ? ` aan ${esc(curName)}` : ''}</b><small>Foto's en video's uit je bibliotheek, camera of Bestanden</small></span></button>
     <div id="vprog" class="hint" style="text-align:center;min-height:18px;margin:10px 0 0"></div>
-    ${items.length ? `<div class="vgrid">${items.map(it => `<button class="vthumb ${it.type === 'video' ? 'video' : ''}" data-act="v-open" data-id="${it.id}" aria-label="${it.type === 'video' ? 'Video' : 'Foto'} bekijken"><img alt="" data-id="${it.id}">${it.type === 'video' ? `<span class="vdur">▶ ${fmtDur(it.dur)}</span>` : ''}</button>`).join('')}</div>`
-      : '<div class="empty-note" style="margin-top:14px">Nog niets toegevoegd.</div>'}
     <section class="mcard" style="margin-top:20px">
       <h3>Goed om te weten</h3>
       <p>Wat je hier toevoegt, blijft ook in je gewone fotobibliotheek staan. Wil je het daar weg, verwijder het dan zelf in de Foto's-app en daarna uit "Recent verwijderd".</p>
@@ -217,7 +304,7 @@ async function renderVault() {
 }
 
 async function loadThumbs(gen) {
-  for (const it of vault.items || []) {
+  for (const it of visibleItems()) {
     if (gen !== vault.gen) return;
     let url = vault.urls.get(it.id);
     if (url === undefined) {
@@ -243,7 +330,7 @@ async function addPhoto(file) {
   const thumb = await toJpeg(img, 360, true, 0.72);
   const f = await vEnc(await full.arrayBuffer());
   const t = await vEnc(await thumb.arrayBuffer());
-  const item = { id: uid(), created: new Date().toISOString(), type: 'photo', k: 2, iv: f.iv, ct: f.ct, tiv: t.iv, tct: t.ct };
+  const item = { id: uid(), created: new Date().toISOString(), type: 'photo', k: 2, tab: curTab(), iv: f.iv, ct: f.ct, tiv: t.iv, tct: t.ct };
   await vdbWrite(s => s.put(item));
   return item;
 }
@@ -261,7 +348,7 @@ async function addVideo(file, onProg, gen) {
       onProg((i + 1) / parts);
     }
     const t = await vEnc(await blob.arrayBuffer());
-    const item = { id, created: new Date().toISOString(), type: 'video', k: 2, mime: file.type || 'video/mp4', size: file.size, dur, parts, tiv: t.iv, tct: t.ct };
+    const item = { id, created: new Date().toISOString(), type: 'video', k: 2, tab: curTab(), mime: file.type || 'video/mp4', size: file.size, dur, parts, tiv: t.iv, tct: t.ct };
     await vdbWrite(s => s.put(item));
     return item;
   } catch (err) {
@@ -315,7 +402,7 @@ function closeViewer() {
   priv.busyVault = false;
 }
 async function openViewer(id) {
-  const items = vault.items || []; const idx = items.findIndex(x => x.id === id);
+  const items = visibleItems(); const idx = items.findIndex(x => x.id === id);
   if (idx < 0) return;
   const it = items[idx];
   const gen = vault.gen;
@@ -327,7 +414,7 @@ async function openViewer(id) {
     <div class="vimg">${isVid ? `<div class="vload">Video ontsleutelen…</div>` : `<img alt="" src="${vault.urls.get(id) || ''}">`}</div>
     <button class="vnav prev" data-act="v-prev" aria-label="Vorige" ${idx === 0 ? 'hidden' : ''}>‹</button>
     <button class="vnav next" data-act="v-next" aria-label="Volgende" ${idx === items.length - 1 ? 'hidden' : ''}>›</button>
-    <div class="vfoot"><button class="ghost" data-act="v-share">Bewaar of deel</button><button class="ghost danger" data-act="v-del">Wis</button></div>`;
+    <div class="vfoot"><button class="ghost" data-act="v-share">Bewaar</button><button class="ghost" data-act="v-move">Tabje${it.tab ? ': ' + esc((vault.tabs || []).find(t => t.id === it.tab)?.name || '') : ''}</button><button class="ghost danger" data-act="v-del">Wis</button></div>`;
   vault.viewing = id;
   try {
     let blob;
@@ -354,7 +441,7 @@ async function openViewer(id) {
   } catch (e) { priv.busyVault = false; toast('Dit kan niet worden geopend'); }
 }
 function viewStep(d) {
-  const items = vault.items || []; const i = items.findIndex(x => x.id === vault.viewing);
+  const items = visibleItems(); const i = items.findIndex(x => x.id === vault.viewing);
   const n = items[i + d]; if (n) openViewer(n.id);
 }
 let vsx = null;
@@ -370,10 +457,10 @@ async function vaultDelete(it) {
 async function vaultBackup() {
   const all = await vdbAll();
   if (!all.length) { toast('Nog niets om te bewaren'); return; }
-  const header = { app: 'logboek-m', v: 2, items: [] };
+  const header = { app: 'logboek-m', v: 2, tabs: vault.tabs || [], items: [] };
   const parts = [];
   for (const it of all) {
-    const h = { id: it.id, created: it.created, type: it.type || 'photo', k: it.k || 1, tiv: toB64(it.tiv), tlen: it.tct.byteLength };
+    const h = { id: it.id, created: it.created, type: it.type || 'photo', k: it.k || 1, tab: it.tab, tiv: toB64(it.tiv), tlen: it.tct.byteLength };
     parts.push(it.tct);
     if (it.type === 'video') {
       Object.assign(h, { mime: it.mime, size: it.size, dur: it.dur, parts: it.parts, chunks: [] });
@@ -403,6 +490,7 @@ async function vaultRestore(file) {
     priv.lastTouch = Date.now();
     const tct = await file.slice(off, off + h.tlen).arrayBuffer(); off += h.tlen;
     const item = { id: h.id, created: h.created, type: h.type, k: h.k === 2 ? 2 : undefined, tiv: fromB64(h.tiv), tct };
+    if (h.tab) item.tab = h.tab;
     if (h.type === 'video') {
       Object.assign(item, { mime: h.mime, size: h.size, dur: h.dur, parts: h.parts });
       for (let i = 0; i < h.chunks.length; i++) {
@@ -413,6 +501,11 @@ async function vaultRestore(file) {
     if (!have.has(h.id)) { await vdbWrite(s => s.put(item)); added++; }
   }
   if (p) p.textContent = '';
+  if (Array.isArray(header.tabs)) {
+    if (!vault.tabs) vault.tabs = await galTabsLoad();
+    header.tabs.forEach(t => { if (t && t.id && !vault.tabs.some(x => x.id === t.id)) vault.tabs.push({ id: t.id, name: String(t.name || 'Tabje').slice(0, 40) }); });
+    await galTabsSave();
+  }
   vault.items = null;
   toast(added ? `${added} teruggezet` : 'Alles stond er al in');
 }
@@ -446,7 +539,35 @@ document.addEventListener('click', async e => {
   switch (b.dataset.act) {
     case 'v-back': CODES.gal.back(); break;
     case 'v-add': priv.picking = Date.now(); vInput.click(); break;
-    case 'v-open': openViewer(b.dataset.id); break;
+    case 'v-open':
+      if (vault.selecting) { const id = b.dataset.id; vault.sel.has(id) ? vault.sel.delete(id) : vault.sel.add(id); renderVault(); }
+      else openViewer(b.dataset.id);
+      break;
+    case 'v-tab': vault.tab = b.dataset.id; vault.selecting = false; vault.sel.clear(); renderVault(); break;
+    case 'v-newtab': { const t = await newTab(); if (t) { vault.tab = t.id; vault.selecting = false; vault.sel.clear(); renderVault(); } break; }
+    case 'v-tabmenu': {
+      const t = vault.tabs.find(x => x.id === vault.tab); if (!t) break;
+      showPicker(t.name, [
+        { label: 'Naam wijzigen', run: async () => { const n = (prompt('Nieuwe naam', t.name) || '').trim().slice(0, 40); if (n) { t.name = n; await galTabsSave(); renderVault(); } } },
+        { label: 'Tabje verwijderen', danger: true, run: async () => {
+          if (!confirm(`Tabje "${t.name}" verwijderen? De foto's en video's blijven bewaard in Alles.`)) return;
+          await setItemsTab((vault.items || []).filter(i => i.tab === t.id).map(i => i.id), null);
+          vault.tabs = vault.tabs.filter(x => x.id !== t.id); await galTabsSave(); vault.tab = 'all'; renderVault(); toast('Tabje verwijderd');
+        } },
+      ]);
+      break;
+    }
+    case 'v-select': vault.selecting = !vault.selecting; vault.sel.clear(); renderVault(); break;
+    case 'v-selall': { const vis = visibleItems(); if (vault.sel.size === vis.length) vault.sel.clear(); else vis.forEach(i => vault.sel.add(i.id)); renderVault(); break; }
+    case 'v-selmove': if (vault.sel.size) moveChooser([...vault.sel]); break;
+    case 'v-seldel': {
+      if (!vault.sel.size || !confirm(`${vault.sel.size} ${vault.sel.size === 1 ? 'item' : 'items'} definitief wissen?`)) break;
+      const del = (vault.items || []).filter(i => vault.sel.has(i.id));
+      for (const it of del) { await vaultDelete(it); const u = vault.urls.get(it.id); if (u) URL.revokeObjectURL(u); vault.urls.delete(it.id); }
+      vault.items = vault.items.filter(i => !vault.sel.has(i.id));
+      toast(`${del.length} gewist`); vault.sel.clear(); vault.selecting = false; renderVault(); break;
+    }
+    case 'v-move': if (vault.viewing) moveChooser([vault.viewing]); break;
     case 'v-close': closeViewer(); break;
     case 'v-prev': viewStep(-1); break;
     case 'v-next': viewStep(1); break;
@@ -463,13 +584,14 @@ document.addEventListener('click', async e => {
     }
     case 'v-del': {
       if (!confirm('Dit wissen?')) break;
-      const items = vault.items || []; const i = items.findIndex(x => x.id === vault.viewing);
+      const vis = visibleItems(); const i = vis.findIndex(x => x.id === vault.viewing);
       if (i < 0) break;
-      const it = items[i];
+      const it = vis[i];
       await vaultDelete(it);
       const u = vault.urls.get(it.id); if (u) URL.revokeObjectURL(u); vault.urls.delete(it.id);
-      items.splice(i, 1);
-      const nxt = items[i] || items[i - 1];
+      vault.items = vault.items.filter(x => x.id !== it.id);
+      const after = visibleItems();
+      const nxt = after[i] || after[i - 1];
       if (nxt) openViewer(nxt.id); else closeViewer();
       renderVault(); toast('Gewist'); break;
     }
