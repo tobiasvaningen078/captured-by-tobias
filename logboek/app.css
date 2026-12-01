@@ -480,3 +480,7 @@ input[type="date"].field { min-height: 46px; -webkit-appearance: none; appearanc
 .vd-item:active { background: var(--surface-2); }
 .vd-new { margin-top: 8px; padding: 14px; border-radius: 14px; border: 1.5px dashed var(--line); color: var(--text-2); font-weight: 650; }
 .vd-new:active { background: var(--surface-2); }
+.vtabhead { margin-top: 6px; }
+.vtabtitle { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 0; text-align: left; }
+.vtabtitle .caret { color: var(--text-3); font-size: 14px; flex: none; }
+.vtabtitle:active { opacity: .7; }

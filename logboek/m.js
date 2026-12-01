@@ -310,13 +310,8 @@ async function renderVault() {
       <button class="ghost lockbtn" data-act="v-back">🔒 Sluit</button>
     </div>
     <p class="lead">Versleuteld met beide codes. ${nP} ${nP === 1 ? 'foto' : "foto's"}, ${nV} ${nV === 1 ? 'video' : "video's"}.</p>
-    <div class="vtabs" role="tablist">
-      <button class="vtab ${vault.tab === 'all' ? 'on' : ''}" data-act="v-tab" data-id="all" role="tab">Alles <span>${all.length}</span></button>
-      ${sortedTabs().map(t => `<button class="vtab ${vault.tab === t.id ? 'on' : ''}" data-act="v-tab" data-id="${t.id}" role="tab">${esc(t.name)} <span>${cnt(t.id)}</span></button>`).join('')}
-      <button class="vtab add" data-act="v-newtab" aria-label="Nieuw tabje">+</button>
-    </div>
     <div class="vtabhead">
-      <h2 class="sec" style="margin:0">${vault.tab === 'all' ? 'Overzicht van alles' : esc(curName)}</h2>
+      <button class="vtabtitle" data-act="v-drawer" aria-label="Tabje kiezen"><h2 class="sec" style="margin:0">${vault.tab === 'all' ? 'Overzicht van alles' : esc(curName)}</h2><span class="caret">▾</span></button>
       <span>
         ${vault.tab !== 'all' ? `<button class="ghost small" data-act="v-tabmenu" aria-label="Tabje beheren">⋯</button>` : ''}
         ${items.length ? `<button class="ghost small" data-act="v-select">${vault.selecting ? 'Klaar' : 'Selecteer'}</button>` : ''}
