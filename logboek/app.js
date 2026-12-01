@@ -752,5 +752,9 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (hadController && !reloaded && !sheet.classList.contains('open')) { reloaded = true; location.reload(); }
   });
-  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => { }));
+  /* Bij elke keer openen kijken of er een nieuwe versie is */
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => { });
+  });
 }
