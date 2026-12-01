@@ -14,6 +14,9 @@ Ik ben Tobias. Ik bouw voor de lol websites, apps en handige gadgets, en wil ook
 - Als iets een account, betaling of API-sleutel nodig heeft, vertel me dat vooraf en leg uit waar ik die vind.
 - Zorg dat dit CLAUDE.md-bestand altijd in het project blijft staan. Als je voor mij een nieuw project of nieuwe repository aanmaakt, kopieer dit bestand er dan meteen in.
 
+# Live zetten
+- De website (GitHub Pages) draait vanaf de hoofdtak `claude/dreamy-fermat-9vj5e4`. Ik heb toestemming gegeven om wijzigingen, na testen, direct op die hoofdtak te zetten, zodat ze automatisch live gaan en ik niets hoef te mergen.
+
 # Taal en stijl
 - Communiceer in het Nederlands.
 - Als ik vraag om een tekst aan te passen, geef dan altijd de volledige aangepaste tekst, niet alleen het gewijzigde deel.
