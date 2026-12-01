@@ -690,7 +690,7 @@ document.addEventListener('click', async e => {
     case 'rmc': data.customComplaints = data.customComplaints.filter(c => c !== val); persist(); renderMore(); break;
     case 'wipe': {
       if (!confirm('Weet je zeker dat je ALLES wilt wissen? Dit kan niet ongedaan worden.')) break;
-      data = { entries: [], customComplaints: [], lastBackup: null }; persist(); try { ['logboek.c', 'logboek.f', 'logboek.priv', 'logboek.privFails'].forEach(k => localStorage.removeItem(k)); } catch (e) { } toast('Alles gewist'); renderMore(); break;
+      data = { entries: [], customComplaints: [], lastBackup: null }; persist(); try { ['logboek.c', 'logboek.f', 'logboek.priv', 'logboek.privFails'].forEach(k => localStorage.removeItem(k)); } catch (e) { } if (typeof vaultWipeDb === 'function') vaultWipeDb(); toast('Alles gewist'); renderMore(); break;
     }
   }
 });
@@ -716,15 +716,20 @@ view.addEventListener('pointerdown', chartPointer);
 let lpTimer = null, lpX = 0, lpY = 0;
 const lpCancel = () => { clearTimeout(lpTimer); lpTimer = null; };
 view.addEventListener('pointerdown', e => {
-  if (!e.target.closest('.title.secret')) return;
+  const t = e.target.closest('.title.secret, .title.secret2');
+  if (!t) return;
   lpX = e.clientX; lpY = e.clientY;
   lpCancel();
-  lpTimer = setTimeout(() => { lpTimer = null; try { navigator.vibrate && navigator.vibrate(15); } catch (er) { } go('priv'); }, 1200);
+  lpTimer = setTimeout(() => {
+    lpTimer = null; try { navigator.vibrate && navigator.vibrate(15); } catch (er) { }
+    if (t.classList.contains('secret2')) { if (priv.data) { priv.view = 'photos'; renderPriv(); view.scrollTop = 0; } }
+    else go('priv');
+  }, 1200);
 });
 view.addEventListener('pointermove', e => { if (lpTimer && Math.hypot(e.clientX - lpX, e.clientY - lpY) > 12) lpCancel(); });
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => view.addEventListener(ev, lpCancel));
 view.addEventListener('scroll', lpCancel, { passive: true });
-view.addEventListener('contextmenu', e => { if (e.target.closest('.title.secret')) e.preventDefault(); });
+view.addEventListener('contextmenu', e => { if (e.target.closest('.title.secret, .title.secret2')) e.preventDefault(); });
 view.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.buttons) chartPointer(e); });
 document.addEventListener('pointerdown', e => { if (!(e.target.closest && e.target.closest('svg[data-chart]'))) hideTips(); });
 

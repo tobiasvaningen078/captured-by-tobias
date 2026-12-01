@@ -76,7 +76,7 @@ async function privUnlock(pin) {
     const iter = st.iter || 250000;
     const key = await privDeriveKey(pin, salt, iter);
     const d = await privDecrypt(key, st.data);
-    privSalt = salt; priv.key = key; priv.data = { entries: d.entries || [], ways: d.ways || [] };
+    privSalt = salt; priv.key = key; priv.data = { entries: d.entries || [], ways: d.ways || [], pk: d.pk || null };
     /* Ouder, lichter slot? Dan meteen opnieuw vergrendelen met het zware slot */
     if (iter !== PRIV_ITER && pin.length >= 6) await privSetPin(pin);
     return true;
@@ -84,6 +84,8 @@ async function privUnlock(pin) {
 }
 function privLock() {
   priv.key = null; priv.data = null; priv.pin = ''; priv.firstPin = ''; priv.stage = 'enter'; priv.msg = ''; priv.msgErr = false; priv.form = null; priv.forced = false; privSalt = null;
+  priv.view = 'log'; priv.picking = 0;
+  if (typeof vaultClear === 'function') vaultClear();
 }
 
 /* --- te vaak fout: even wachten --- */
@@ -98,7 +100,7 @@ function renderPriv() {
     return;
   }
   const st = privStored();
-  if (priv.data && priv.stage !== 'set1' && priv.stage !== 'set2') return renderPrivOpen();
+  if (priv.data && priv.stage !== 'set1' && priv.stage !== 'set2') return priv.view === 'photos' ? renderVault() : renderPrivOpen();
   if (!st && priv.stage === 'enter') priv.stage = 'set1';
   renderPrivLock();
 }
@@ -166,7 +168,7 @@ async function privKey(k) {
   const n = f.n + 1;
   const st = privStored();
   if (st && st.wipe && n >= 10) {
-    localStorage.removeItem(PRIV_KEY); privSetFails({ n: 0, until: 0 }); privLock(); priv.stage = 'set1';
+    localStorage.removeItem(PRIV_KEY); if (typeof vaultWipeDb === 'function') vaultWipeDb(); privSetFails({ n: 0, until: 0 }); privLock(); priv.stage = 'set1';
     priv.msg = '10 keer een foute code. De gegevens zijn gewist. Kies een nieuwe code.'; priv.msgErr = true;
     return renderPriv();
   }
@@ -239,7 +241,7 @@ function renderPrivOpen() {
 
   view.innerHTML = `
     <div class="privhead">
-      <div><p class="eyebrow">Verborgen</p><h1 class="title">Alleen voor jou</h1></div>
+      <div><p class="eyebrow">Verborgen</p><h1 class="title secret2">Alleen voor jou</h1></div>
       <button class="ghost lockbtn" data-act="p-lock">🔒 Vergrendel</button>
     </div>
     <p class="lead">Versleuteld opgeslagen. Vergrendelt vanzelf als je weggaat, de app sluit of 2 minuten niets doet.</p>
@@ -336,7 +338,7 @@ document.addEventListener('click', async e => {
     }
     case 'p-forgot':
       if (!confirm('Zonder code zijn deze gegevens niet meer te openen. Wil je ze wissen en een nieuwe code instellen? De rest van de app blijft bewaard.')) break;
-      localStorage.removeItem(PRIV_KEY); privSetFails({ n: 0, until: 0 }); privLock(); priv.stage = 'set1'; renderPriv(); toast('Gewist'); break;
+      localStorage.removeItem(PRIV_KEY); if (typeof vaultWipeDb === 'function') vaultWipeDb(); privSetFails({ n: 0, until: 0 }); privLock(); priv.stage = 'set1'; renderPriv(); toast('Gewist'); break;
     case 'p-change': priv.stage = 'set1'; priv.pin = ''; priv.msg = ''; renderPriv(); break;
     case 'p-cancelchange': priv.stage = 'enter'; priv.pin = ''; priv.firstPin = ''; priv.msg = ''; renderPriv(); break;
     case 'p-kind': priv.form.kind = b.dataset.k; renderPriv(); break;
@@ -376,6 +378,8 @@ view.addEventListener('keydown', e => {
 });
 /* Vergrendelen zodra de app naar de achtergrond gaat, en terug naar Vandaag */
 function privHide() {
+  /* Tijdens het kiezen van foto's niet vergrendelen (de fotokiezer kan de app kort verbergen) */
+  if (priv.picking && Date.now() - priv.picking < 180000) return;
   if (tab === 'priv') { privLock(); go('today'); }
   else if (priv.data || priv.pin) privLock();
 }
@@ -384,5 +388,5 @@ addEventListener('pagehide', privHide);
 /* Na 2 minuten zonder aanraken vergrendelen */
 ['pointerdown', 'keydown', 'scroll'].forEach(ev => document.addEventListener(ev, () => { if (priv.data) priv.lastTouch = Date.now(); }, { capture: true, passive: true }));
 setInterval(() => {
-  if (priv.data && Date.now() - priv.lastTouch > PRIV_IDLE_MS) { privLock(); if (tab === 'priv') { go('today'); toast('Vergrendeld'); } }
+  if (priv.data && !priv.picking && !priv.busyVault && Date.now() - priv.lastTouch > PRIV_IDLE_MS) { privLock(); if (tab === 'priv') { go('today'); toast('Vergrendeld'); } }
 }, 10000);

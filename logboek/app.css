@@ -389,7 +389,7 @@ input[type="date"].field { min-height: 46px; -webkit-appearance: none; appearanc
 .plog p { margin: 3px 0 0; font-size: 14px; color: var(--text-2); overflow-wrap: anywhere; }
 .plog .note { font-family: var(--serif); font-style: italic; color: var(--text); }
 .qt em { display: block; font-style: normal; font-size: 12px; color: var(--text-3); margin-top: 1px; }
-.title.secret { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.title.secret, .title.secret2 { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 .toggle-row { display: flex; align-items: flex-start; gap: 14px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .toggle-row > div { flex: 1; }
 .toggle-row p { margin: 2px 0 0; font-size: 13px; color: var(--text-3); }
@@ -397,3 +397,22 @@ input[type="date"].field { min-height: 46px; -webkit-appearance: none; appearanc
 .switch i { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--text-2); transition: transform 220ms var(--ease), background 200ms; }
 .switch.on { background: var(--m1); }
 .switch.on i { transform: translateX(20px); background: var(--text); }
+
+/* Fotopagina */
+.vgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 14px; border-radius: 16px; overflow: hidden; }
+.vthumb { aspect-ratio: 1; background: var(--surface); padding: 0; position: relative; overflow: hidden; }
+.vthumb img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity 200ms; }
+.vthumb img[src] { opacity: 1; }
+.vthumb.broken::after { content: "?"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-3); font-size: 22px; }
+.vthumb:active { opacity: .8; }
+.viewer { position: fixed; inset: 0; z-index: 40; background: #000; display: flex; flex-direction: column; animation: vfade 200ms var(--ease); }
+@keyframes vfade { from { opacity: 0; } to { opacity: 1; } }
+.vbar { display: flex; align-items: center; justify-content: space-between; padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px; color: var(--text-2); font-size: 14px; font-weight: 650; }
+.vbtn { width: 44px; height: 44px; border-radius: 50%; background: rgba(255, 255, 255, .1); color: var(--text); font-size: 18px; }
+.vimg { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; touch-action: pan-y pinch-zoom; }
+.vimg img { max-width: 100%; max-height: 100%; object-fit: contain; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.vnav { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 64px; border-radius: 14px; background: rgba(0, 0, 0, .35); color: var(--text); font-size: 30px; }
+.vnav.prev { left: 6px; } .vnav.next { right: 6px; }
+.vnav[hidden] { display: none; }
+.vfoot { display: flex; gap: 10px; padding: 10px 16px calc(env(safe-area-inset-bottom, 0px) + 12px); }
+.vfoot .ghost { flex: 1; }
