@@ -728,22 +728,6 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && !sheet.classList.contains('open')) render();
 });
 
-/* iOS rekent een beginscherm-app de hoogte van de statusbalk te kort.
-   Daarom gebruiken we als app de echte schermhoogte. */
-function fixHeight() {
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  let h = window.innerHeight;
-  if (standalone) {
-    const portrait = window.innerHeight >= window.innerWidth;
-    const screenH = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-    h = Math.max(h, screenH);
-  }
-  document.documentElement.style.setProperty('--app-h', h + 'px');
-}
-fixHeight();
-addEventListener('resize', fixHeight);
-addEventListener('orientationchange', () => setTimeout(fixHeight, 300));
-
 render();
 
 if ('serviceWorker' in navigator) {
