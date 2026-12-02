@@ -109,7 +109,7 @@ async function galMigrate() {
 }
 
 CODES.gal = {
-  icon: '🖼️', stored: () => galStored(), failsKey: GAL_FAILS,
+  icon: 'image', stored: () => galStored(), failsKey: GAL_FAILS,
   titles: { set1: 'Kies een galerijcode', change: 'Nieuwe galerijcode', set2: 'Herhaal de galerijcode', enter: 'Galerijcode' },
   setLead: 'Dit is een tweede slot, alleen voor de galerij. Kies iets anders dan je eerste code.',
   changing: () => !!vault.key,
@@ -307,7 +307,7 @@ async function renderVault() {
   view.innerHTML = `
     <div class="privhead">
       <div class="vhead-l"><button class="vmenu" data-act="v-drawer" aria-label="Menu met tabjes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div><p class="eyebrow">Extra verborgen</p><h1 class="title">Galerij</h1></div></div>
-      <button class="ghost lockbtn" data-act="v-back">🔒 Sluit</button>
+      <button class="ghost lockbtn" data-act="v-back">${ic('lock')}Sluit</button>
     </div>
     <p class="lead">Versleuteld met beide codes. ${nP} ${nP === 1 ? 'foto' : "foto's"}, ${nV} ${nV === 1 ? 'video' : "video's"}.</p>
     <div class="vtabhead">
@@ -419,7 +419,7 @@ vInput.addEventListener('change', async () => {
   }
   priv.busyVault = false; priv.lastTouch = Date.now();
   if (gen !== vault.gen || !vault.key) return;
-  let msg = `${ok} toegevoegd 🔒`;
+  let msg = `${ok} toegevoegd`;
   if (fail) msg += `, ${fail} mislukt`;
   if (big) msg += `, ${big} te groot (max ${VIDEO_MAX / 1048576} MB)`;
   toast(msg);

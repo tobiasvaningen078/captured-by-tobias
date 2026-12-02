@@ -102,7 +102,7 @@ function codeFails(C) { try { return JSON.parse(localStorage.getItem(C.failsKey)
 function codeSetFails(C, f) { try { localStorage.setItem(C.failsKey, JSON.stringify(f)); } catch (e) { } }
 const CODES = {
   priv: {
-    icon: '🔒', stored: () => privStored(), failsKey: PRIV_FAILS,
+    icon: 'lock', stored: () => privStored(), failsKey: PRIV_FAILS,
     titles: { set1: 'Kies een code', change: 'Nieuwe code', set2: 'Herhaal je code', enter: 'Code' },
     setLead: 'Onthoud hem goed: zonder code kan niemand, ook jij niet, deze gegevens nog openen.',
     changing: () => !!priv.data,
@@ -143,7 +143,7 @@ function renderCode() {
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0', 'ok'];
   view.innerHTML = `
     <div class="lock">
-      <div class="lock-ic">${C.icon}</div>
+      <div class="lock-ic">${ic(C.icon)}</div>
       <h1 class="title">${title}</h1>
       <p class="lead ${code.err ? 'err' : ''}">${esc(lead)}</p>
       ${pin ? `
@@ -204,7 +204,7 @@ async function codeSubmit(secret) {
     const ok = await C.set(secret, mode);
     if (code.ctx !== ctx) return;
     codeReset(ctx);
-    if (ok) { codeSetFails(C, { n: 0, until: 0 }); toast(mode === 'pin' ? 'Code ingesteld 🔒' : 'Wachtwoord ingesteld 🔒'); C.onSet && C.onSet(); }
+    if (ok) { codeSetFails(C, { n: 0, until: 0 }); toast(mode === 'pin' ? 'Code ingesteld' : 'Wachtwoord ingesteld'); C.onSet && C.onSet(); }
     else toast('Instellen mislukt');
     return renderPriv();
   }
@@ -313,7 +313,7 @@ function renderPrivOpen() {
   view.innerHTML = `
     <div class="privhead">
       <div><p class="eyebrow">Verborgen</p><h1 class="title secret2">Alleen voor jou</h1></div>
-      <button class="ghost lockbtn" data-act="p-lock">🔒 Vergrendel</button>
+      <button class="ghost lockbtn" data-act="p-lock">${ic('lock')}Vergrendel</button>
     </div>
     <p class="lead">Versleuteld opgeslagen. Vergrendelt vanzelf als je weggaat, de app sluit of 2 minuten niets doet.</p>
 
@@ -345,11 +345,11 @@ function renderPrivOpen() {
     </div>
     <div style="height:12px"></div>
     ${chartCard('Masturbatie', 'Aantal keer per dag, laatste 30 dagen',
-      mastV.some(v => v) ? svgChart({ keys, vals: mastV, kind: 'bar', color: '#e8a35c', yMax: maxV, ticks: [0, maxV], tickFmt: t => t, tipFmt: v => `${v}×` }) : noData)}
+      mastV.some(v => v) ? svgChart({ keys, vals: mastV, kind: 'bar', color: '#5f5952', colorFn: barTone(keys.length), yMax: maxV, ticks: [0, maxV], tickFmt: t => t, tipFmt: v => `${v}×` }) : noData)}
     ${chartCard('Seks', 'Aantal keer per dag, laatste 30 dagen',
-      sexV.some(v => v) ? svgChart({ keys, vals: sexV, kind: 'bar', color: '#b5475a', yMax: maxV, ticks: [0, maxV], tickFmt: t => t, tipFmt: v => `${v}×` }) : noData)}
+      sexV.some(v => v) ? svgChart({ keys, vals: sexV, kind: 'bar', color: '#5f5952', colorFn: barTone(keys.length), yMax: maxV, ticks: [0, maxV], tickFmt: t => t, tipFmt: v => `${v}×` }) : noData)}
     ${chartCard('Manieren', 'Masturbatie, laatste 30 dagen',
-      wtop.length ? wtop.map(([n, c]) => `<div class="hbar"><span>${esc(n)}</span><span class="bar" style="width:${(c / wMax) * 100}%;background:#e8a35c"></span><span class="n">${c}×</span></div>`).join('') : noData)}
+      wtop.length ? wtop.map(([n, c]) => `<div class="hbar"><span>${esc(n)}</span><span class="bar" style="width:${(c / wMax) * 100}%;background:#5f5952"></span><span class="n">${c}×</span></div>`).join('') : noData)}
 
     <section class="insight">
       <h3>Verbanden</h3>
@@ -427,7 +427,7 @@ document.addEventListener('click', async e => {
       const f = priv.form;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) { toast('Kies een datum'); break; }
       priv.data.entries.push({ id: uid(), created: new Date().toISOString(), date: f.date, kind: f.kind, count: f.count, ways: f.kind === 'mast' && f.count > 0 ? [...f.ways] : [], feel: f.count > 0 ? f.feel : null, libido: f.libido, note: f.note.trim() });
-      if (await privSave()) { priv.form = { ...privBlankForm(), kind: f.kind }; renderPriv(); view.scrollTop = 0; toast('Opgeslagen 🔒'); }
+      if (await privSave()) { priv.form = { ...privBlankForm(), kind: f.kind }; renderPriv(); view.scrollTop = 0; toast('Opgeslagen'); }
       break;
     }
     case 'p-del':

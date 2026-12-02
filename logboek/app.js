@@ -32,15 +32,31 @@ const GLASS_ML = 250;
 const STORE_KEY = 'logboek.v1';
 
 const STEPS = [
-  { key: 'mood', icon: '💭', title: 'Stemming', q: 'Hoe voel je je op dit moment?' },
-  { key: 'energy', icon: '🔋', title: 'Energie', q: 'Hoeveel energie heb je?' },
-  { key: 'body', icon: '🩹', title: 'Lichaam', q: 'Heb je lichamelijke klachten?' },
-  { key: 'sleep', icon: '🌙', title: 'Slaap', q: 'Hoe heb je geslapen?' },
-  { key: 'food', icon: '🍽️', title: 'Eten en drinken', q: 'Wat heb je gegeten en gedronken?' },
-  { key: 'move', icon: '🚶', title: 'Bewegen', q: 'Heb je bewogen?' },
-  { key: 'screen', icon: '📱', title: 'Schermtijd', q: 'Hoeveel schermtijd had je vandaag in totaal?' },
-  { key: 'note', icon: '📝', title: 'Notitie', q: 'Wil je nog iets kwijt?' },
+  { key: 'mood', title: 'Stemming', q: 'Hoe voel je je op dit moment?' },
+  { key: 'energy', title: 'Energie', q: 'Hoeveel energie heb je?' },
+  { key: 'body', title: 'Lichaam', q: 'Heb je lichamelijke klachten?' },
+  { key: 'sleep', title: 'Slaap', q: 'Hoe heb je geslapen?' },
+  { key: 'food', title: 'Eten en drinken', q: 'Wat heb je gegeten en gedronken?' },
+  { key: 'move', title: 'Bewegen', q: 'Heb je bewogen?' },
+  { key: 'screen', title: 'Schermtijd', q: 'Hoeveel schermtijd had je vandaag in totaal?' },
+  { key: 'note', title: 'Notitie', q: 'Wil je nog iets kwijt?' },
 ];
+
+/* ============ Lijn-icoontjes (één set, 1,5 lijndikte, kleur van de tekst) ============ */
+const ICONS = {
+  mood: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5s1.3 1.5 3.5 1.5 3.5-1.5 3.5-1.5"/><path d="M9 9.5h.01M15 9.5h.01"/>',
+  energy: '<rect x="2.5" y="7" width="16" height="10" rx="2"/><path d="M21.5 11v2M6.5 10.5v3M10 10.5v3"/>',
+  body: '<path d="M3 12h4l2.5-6 4 12 2.5-6h5"/>',
+  sleep: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
+  food: '<path d="M4 3v6a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V3M7 3v18M19 15V3c-2.2 0-4 2-4 5v5c0 1.1.9 2 2 2h2Zm0 0v6"/>',
+  move: '<circle cx="13.5" cy="4.5" r="1.8"/><path d="M9 21l2.5-5.5L14 18v3M7 12l3-3.5 3.5 1 2 3 2.5 1M11.5 15.5l1.5-6"/>',
+  screen: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  note: '<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="M14 8l2 2"/>',
+  feel: '<path d="M12 20s-7.5-4.4-7.5-10A4.5 4.5 0 0 1 12 7.6 4.5 4.5 0 0 1 19.5 10C19.5 15.6 12 20 12 20Z"/>',
+  lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-4.5-4.5L7 20"/>',
+};
+const ic = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
 /* ============ Opslag ============ */
 function load() {
@@ -217,7 +233,7 @@ function closeSheet() {
 function renderSheet(anim) {
   const s = STEPS[step];
   $('#steps').innerHTML = STEPS.map((x, i) =>
-    `<button class="stepb ${i === step ? 'cur' : ''} ${filled[x.key]() ? 'done' : ''}" data-act="gostep" data-i="${i}" aria-label="${x.title}">${x.icon}</button>`).join('');
+    `<button class="stepb ${i === step ? 'cur' : ''} ${filled[x.key]() ? 'done' : ''}" data-act="gostep" data-i="${i}" aria-label="${x.title}">${ic(x.key)}</button>`).join('');
   const body = $('#sheetBody');
   const keep = anim ? 0 : body.scrollTop;
   body.innerHTML = `<div class="${anim ? 'step-anim' : ''}"><h2>${s.title}</h2><p class="q">${s.q} Alles is optioneel.</p>${stepBody[s.key]()}</div>`;
@@ -241,13 +257,13 @@ function entriesOn(k) {
 }
 function momentBits(e) {
   const bits = [];
-  if (e.energy) bits.push(`🔋 ${ENERGY[e.energy - 1].l}`);
-  if (e.feelings?.length) bits.push(e.feelings.join(', '));
-  if (e.complaints?.length) bits.push('🩹 ' + e.complaints.map(c => `${c.name} (${(SEV[c.sev] || '?').toLowerCase()})`).join(', '));
-  if (e.sleepHours != null || e.sleepQuality) bits.push('🌙 ' + [e.sleepHours != null ? `${nl(e.sleepHours)} uur` : '', e.sleepQuality ? SLEEPQ[e.sleepQuality - 1].l.toLowerCase() : ''].filter(Boolean).join(', '));
-  if (e.meals?.length || e.waterMl) bits.push('🍽️ ' + [e.meals?.join(', '), e.waterMl ? `${nl(e.waterMl, 0)} ml` : ''].filter(Boolean).join(', '));
-  if (e.exMin || e.exKinds?.length) bits.push('🚶 ' + [e.exMin ? `${e.exMin} min` : '', e.exKinds?.join(', ')].filter(Boolean).join(', '));
-  if (e.screenMin != null) bits.push(`📱 ${fmtMin(e.screenMin)}`);
+  if (e.energy) bits.push(['energy', ENERGY[e.energy - 1].l]);
+  if (e.feelings?.length) bits.push(['feel', e.feelings.join(', ')]);
+  if (e.complaints?.length) bits.push(['body', e.complaints.map(c => `${c.name} (${(SEV[c.sev] || '?').toLowerCase()})`).join(', ')]);
+  if (e.sleepHours != null || e.sleepQuality) bits.push(['sleep', [e.sleepHours != null ? `${nl(e.sleepHours)} uur` : '', e.sleepQuality ? SLEEPQ[e.sleepQuality - 1].l.toLowerCase() : ''].filter(Boolean).join(', ')]);
+  if (e.meals?.length || e.waterMl) bits.push(['food', [e.meals?.join(', '), e.waterMl ? `${nl(e.waterMl, 0)} ml` : ''].filter(Boolean).join(', ')]);
+  if (e.exMin || e.exKinds?.length) bits.push(['move', [e.exMin ? `${e.exMin} min` : '', e.exKinds?.join(', ')].filter(Boolean).join(', ')]);
+  if (e.screenMin != null) bits.push(['screen', fmtMin(e.screenMin)]);
   return bits;
 }
 function timeline(ents) {
@@ -263,7 +279,7 @@ function timeline(ents) {
             <button class="icon-btn" data-act="del" data-id="${e.id}" aria-label="Wissen">${ICON_DEL}</button>
           </span>
         </div>
-        ${momentBits(e).map(b => `<p>${esc(b)}</p>`).join('')}
+        ${momentBits(e).map(([k, t]) => `<p class="mrow">${ic(k)}<span>${esc(t)}</span></p>`).join('')}
         ${e.note ? `<p class="note">“${esc(e.note)}”</p>` : ''}
       </div>
     </div>`;
@@ -418,7 +434,7 @@ function svgChart({ keys, vals, kind, color, colorFn, yMax, yMin = 0, ticks, tic
       if (v == null || v <= 0) return;
       const top = y(Math.min(v, yMax)), x0 = L + slot * i + gap / 2, h = T + ih - top;
       const rr = Math.min(r, h);
-      marks += `<path d="M${x0},${T + ih} V${top + rr} Q${x0},${top} ${x0 + rr},${top} H${x0 + bw - rr} Q${x0 + bw},${top} ${x0 + bw},${top + rr} V${T + ih} Z" fill="${colorFn ? colorFn(v) : color}"/>`;
+      marks += `<path d="M${x0},${T + ih} V${top + rr} Q${x0},${top} ${x0 + rr},${top} H${x0 + bw - rr} Q${x0 + bw},${top} ${x0 + bw},${top + rr} V${T + ih} Z" fill="${colorFn ? colorFn(v, i) : color}"/>`;
     });
   } else {
     let seg = []; const segs = [];
@@ -426,7 +442,7 @@ function svgChart({ keys, vals, kind, color, colorFn, yMax, yMin = 0, ticks, tic
     if (seg.length) segs.push(seg);
     segs.forEach(s => { if (s.length > 1) marks += `<polyline points="${s.map(p => p.join(',')).join(' ')}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`; });
     const rad = n > 40 ? 3 : 4.5;
-    vals.forEach((v, i) => { if (v != null) marks += `<circle cx="${x(i)}" cy="${y(v)}" r="${rad}" fill="${colorFn ? colorFn(v) : color}" stroke="var(--surface)" stroke-width="2"/>`; });
+    vals.forEach((v, i) => { if (v != null) marks += `<circle cx="${x(i)}" cy="${y(v)}" r="${rad}" fill="${colorFn ? colorFn(v, i) : color}" stroke="var(--surface)" stroke-width="2"/>`; });
   }
   let xl = '';
   keys.forEach((k, i) => { const t = xLabel(k, i, n); if (t) xl += `<text class="axis" x="${x(i)}" y="${H - 6}" text-anchor="middle">${t}</text>`; });
@@ -434,6 +450,8 @@ function svgChart({ keys, vals, kind, color, colorFn, yMax, yMin = 0, ticks, tic
   charts.push({ keys, vals, x, y, slot, L, n, W, tipFmt, kind, yMax });
   return `<svg viewBox="0 0 ${W} ${H}" height="${H}" data-chart="${id}" role="img">${g}${marks}${xl}<line class="hl" x1="0" x2="0" y1="${T}" y2="${T + ih}" stroke="var(--text-3)" stroke-dasharray="3 3" visibility="hidden"/></svg><div class="tip"></div>`;
 }
+/* Staven neutraal, alleen vandaag (de laatste staaf) in het accent */
+const barTone = n => (v, i) => i === n - 1 ? '#e8a35c' : '#5f5952';
 const chartCard = (title, avgText, body) => `<section class="chart"><h3>${title}</h3><p class="avg">${avgText}</p>${body}</section>`;
 const noData = '<p class="nodata">Nog geen gegevens in deze periode.</p>';
 const has = a => a.some(v => v != null);
@@ -457,38 +475,38 @@ function renderCharts() {
 
   const mAvg = avgOf(mood);
   html += chartCard('Stemming', mAvg != null ? `Gemiddeld <b>${moodOf(mAvg).e} ${nl(mAvg)}</b> op een schaal van 1 tot 5` : 'Gemiddelde per dag',
-    has(mood) ? svgChart({ keys, vals: mood, kind: 'line', color: '#85786a', colorFn: v => moodOf(v).c, yMin: 1, yMax: 5, ticks: [1, 2, 3, 4, 5], tickFmt: t => MOODS[t - 1].e, tipFmt: v => `${moodOf(v).e} ${nl(v)} · ${moodOf(v).l}` }) : noData);
+    has(mood) ? svgChart({ keys, vals: mood, kind: 'line', color: '#5f5952', colorFn: v => moodOf(v).c, yMin: 1, yMax: 5, ticks: [1, 2, 3, 4, 5], tickFmt: t => MOODS[t - 1].e, tipFmt: v => `${moodOf(v).e} ${nl(v)} · ${moodOf(v).l}` }) : noData);
 
   const eAvg = avgOf(energy);
   html += chartCard('Energie', eAvg != null ? `Gemiddeld <b>${nl(eAvg)}</b> (1 is leeg, 5 is vol)` : 'Gemiddelde per dag',
-    has(energy) ? svgChart({ keys, vals: energy, kind: 'line', color: '#f0c65a', yMin: 1, yMax: 5, ticks: [1, 3, 5], tickFmt: t => t, tipFmt: v => `${nl(v)} · ${ENERGY[Math.round(v) - 1].l}` }) : noData);
+    has(energy) ? svgChart({ keys, vals: energy, kind: 'line', color: '#8a847a', yMin: 1, yMax: 5, ticks: [1, 3, 5], tickFmt: t => t, tipFmt: v => `${nl(v)} · ${ENERGY[Math.round(v) - 1].l}` }) : noData);
 
   const sAvg = avgOf(sleep);
   const sMax = has(sleep) ? niceMax(maxOf(sleep), [8, 10, 12, 16]) : 8;
   html += chartCard('Slaap', sAvg != null ? `Gemiddeld <b>${nl(sAvg)} uur</b> per nacht` : 'Uren per nacht',
-    has(sleep) ? svgChart({ keys, vals: sleep, kind: 'bar', color: '#8fa6c9', yMax: sMax, ticks: [0, sMax / 2, sMax], tickFmt: t => `${t}u`, tipFmt: v => `${nl(v)} uur` }) : noData);
+    has(sleep) ? svgChart({ keys, vals: sleep, kind: 'bar', color: '#5f5952', colorFn: barTone(keys.length), yMax: sMax, ticks: [0, sMax / 2, sMax], tickFmt: t => `${t}u`, tipFmt: v => `${nl(v)} uur` }) : noData);
 
   const scAvg = avgOf(screen);
   const scMax = has(screen) ? niceMax(maxOf(screen) / 60, [2, 4, 6, 8, 12, 16]) : 4;
   html += chartCard('Schermtijd', scAvg != null ? `Gemiddeld <b>${fmtMin(scAvg)}</b> per dag` : 'Totaal per dag',
-    has(screen) ? svgChart({ keys, vals: screen.map(v => v == null ? null : v / 60), kind: 'bar', color: '#d9824a', yMax: scMax, ticks: [0, scMax / 2, scMax], tickFmt: t => `${nl(t)}u`, tipFmt: v => fmtMin(v * 60) }) : noData);
+    has(screen) ? svgChart({ keys, vals: screen.map(v => v == null ? null : v / 60), kind: 'bar', color: '#5f5952', colorFn: barTone(keys.length), yMax: scMax, ticks: [0, scMax / 2, scMax], tickFmt: t => `${nl(t)}u`, tipFmt: v => fmtMin(v * 60) }) : noData);
 
   const wAvg = avgOf(water);
   const wMax = has(water) ? niceMax(maxOf(water), [1000, 1500, 2000, 2500, 3000, 4000]) : 2000;
   html += chartCard('Water en thee', wAvg != null ? `Gemiddeld <b>${nl(wAvg, 0)} ml</b> per dag` : 'Totaal per dag',
-    has(water) ? svgChart({ keys, vals: water, kind: 'bar', color: '#7fb3c4', yMax: wMax, ticks: [0, wMax / 2, wMax], tickFmt: t => t >= 1000 ? `${nl(t / 1000)}L` : `${t}`, tipFmt: v => `${nl(v, 0)} ml` }) : noData);
+    has(water) ? svgChart({ keys, vals: water, kind: 'bar', color: '#5f5952', colorFn: barTone(keys.length), yMax: wMax, ticks: [0, wMax / 2, wMax], tickFmt: t => t >= 1000 ? `${nl(t / 1000)}L` : `${t}`, tipFmt: v => `${nl(v, 0)} ml` }) : noData);
 
   const xAvg = avgOf(ex);
   const xMax = has(ex) ? niceMax(maxOf(ex), [30, 60, 90, 120, 180, 240]) : 60;
   html += chartCard('Bewegen', xAvg != null ? `Gemiddeld <b>${Math.round(xAvg)} min</b> op dagen dat je bewoog` : 'Minuten per dag',
-    has(ex) ? svgChart({ keys, vals: ex, kind: 'bar', color: '#7fb3a0', yMax: xMax, ticks: [0, xMax / 2, xMax], tickFmt: t => `${t}`, tipFmt: v => `${v} min` }) : noData);
+    has(ex) ? svgChart({ keys, vals: ex, kind: 'bar', color: '#5f5952', colorFn: barTone(keys.length), yMax: xMax, ticks: [0, xMax / 2, xMax], tickFmt: t => `${t}`, tipFmt: v => `${v} min` }) : noData);
 
   const cc = {};
   aggs.forEach(a => a && Object.keys(a.comps).forEach(n => cc[n] = (cc[n] || 0) + 1));
   const top = Object.entries(cc).sort((a, b) => b[1] - a[1]).slice(0, 8);
   const cMax = top.length ? top[0][1] : 1;
   html += chartCard('Lichamelijke klachten', 'Op hoeveel dagen je het had',
-    top.length ? top.map(([n, c]) => `<div class="hbar"><span>${esc(n)}</span><span class="bar" style="width:${(c / cMax) * 100}%;background:#d9824a"></span><span class="n">${c} ${c === 1 ? 'dag' : 'dagen'}</span></div>`).join('') : noData);
+    top.length ? top.map(([n, c]) => `<div class="hbar"><span>${esc(n)}</span><span class="bar" style="width:${(c / cMax) * 100}%;background:#5f5952"></span><span class="n">${c} ${c === 1 ? 'dag' : 'dagen'}</span></div>`).join('') : noData);
 
   const fc = {};
   keys.forEach(k => (byDay[k] || []).forEach(e => (e.feelings || []).forEach(f => fc[f] = (fc[f] || 0) + 1)));
@@ -559,7 +577,7 @@ function renderMore() {
       <div class="btnrow"><button class="ghost" data-act="csv">Exporteer als tabel</button></div></section>
     ${data.customFeelings.length ? `<section class="mcard"><h3>Eigen gevoelens</h3>
       <p>Tik om een eigen gevoel uit de lijst te halen. Eerder gelogde momenten blijven bewaard.</p>
-      <div class="chips">${data.customFeelings.map(f => `<button class="chip" data-act="rmf" data-val="${esc(f.name)}">${f.pos ? '🙂' : '😕'} ${esc(f.name)} ✕</button>`).join('')}</div></section>` : ''}
+      <div class="chips">${data.customFeelings.map(f => `<button class="chip" data-act="rmf" data-val="${esc(f.name)}"><i class="fdot ${f.pos ? 'pos' : 'neg'}"></i>${esc(f.name)} ✕</button>`).join('')}</div></section>` : ''}
     ${custom.length ? `<section class="mcard"><h3>Eigen klachten</h3>
       <p>Tik om een eigen klacht uit de lijst te halen. Eerder gelogde momenten blijven bewaard.</p>
       <div class="chips">${custom.map(c => `<button class="chip" data-act="rmc" data-val="${esc(c)}">${esc(c)} ✕</button>`).join('')}</div></section>` : ''}
