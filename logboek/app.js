@@ -22,7 +22,8 @@ const SLEEPQ = [
   { v: 4, e: '🙂', l: 'Goed', c: '#7fb3a0' },
   { v: 5, e: '😴', l: 'Heerlijk', c: '#f0c65a' },
 ];
-const FEELINGS = ['Rustig', 'Blij', 'Dankbaar', 'Trots', 'Gespannen', 'Angstig', 'Onrustig', 'Verdrietig', 'Boos', 'Prikkelbaar', 'Eenzaam', 'Overprikkeld', 'Leeg', 'Moe'];
+const FEEL_POS = ['Blij', 'Rustig', 'Ontspannen', 'Tevreden', 'Dankbaar', 'Trots', 'Energiek', 'Opgewekt', 'Verbonden', 'Hoopvol', 'Opgelucht', 'Zelfverzekerd', 'Gemotiveerd', 'Liefdevol', 'Geïnspireerd', 'Uitgerust'];
+const FEEL_NEG = ['Gespannen', 'Angstig', 'Onrustig', 'Verdrietig', 'Boos', 'Gefrustreerd', 'Prikkelbaar', 'Onzeker', 'Eenzaam', 'Overprikkeld', 'Leeg', 'Moe'];
 const COMPLAINTS = ['Hoofdpijn', 'Buikpijn', 'Misselijk', 'Rugpijn', 'Nekpijn', 'Spierpijn', 'Duizelig', 'Vermoeid', 'Verkouden', 'Hartkloppingen', 'Benauwd'];
 const MEALS = ['Ontbijt', 'Lunch', 'Avondeten', 'Tussendoor'];
 const EXKINDS = ['Wandelen', 'Fietsen', 'Sporten', 'Fitness', 'Zwemmen', 'Yoga', 'Anders'];
@@ -47,10 +48,10 @@ function load() {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const d = JSON.parse(raw);
-      return { entries: Array.isArray(d.entries) ? d.entries : [], customComplaints: d.customComplaints || [], lastBackup: d.lastBackup || null };
+      return { entries: Array.isArray(d.entries) ? d.entries : [], customComplaints: d.customComplaints || [], customFeelings: Array.isArray(d.customFeelings) ? d.customFeelings : [], lastBackup: d.lastBackup || null };
     }
   } catch (e) { /* leeg beginnen */ }
-  return { entries: [], customComplaints: [], lastBackup: null };
+  return { entries: [], customComplaints: [], customFeelings: [], lastBackup: null };
 }
 function persist() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); return true; }
@@ -75,6 +76,9 @@ const fmtDay = (k, opts = { weekday: 'long', day: 'numeric', month: 'long' }) =>
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const moodOf = v => MOODS[Math.round(v) - 1];
+/* Gevoelens: fijn of lastig, inclusief eigen gevoelens */
+const allFeel = pos => [...(pos ? FEEL_POS : FEEL_NEG), ...data.customFeelings.filter(f => f.pos === pos && !FEEL_POS.includes(f.name) && !FEEL_NEG.includes(f.name)).map(f => f.name)];
+const isPosFeeling = n => FEEL_POS.includes(n) || data.customFeelings.some(f => f.name === n && f.pos);
 const allComplaints = () => [...COMPLAINTS, ...data.customComplaints.filter(c => !COMPLAINTS.includes(c))];
 const ICON_EDIT = '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>';
 const ICON_DEL = '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>';
@@ -146,10 +150,10 @@ function scale(field, list) {
   return `<div class="scale">${list.map(m =>
     `<button class="sc ${form[field] === m.v ? 'on' : ''}" style="--c:${m.c}" data-act="set" data-field="${field}" data-val="${m.v}"><span class="emo">${m.e}</span>${m.l}</button>`).join('')}</div>`;
 }
-function chips(field, list) {
+function chips(field, list, cls = '') {
   const sel = form[field];
   const isOn = n => Array.isArray(sel) ? sel.includes(n) : n in sel;
-  return `<div class="chips">${list.map(n =>
+  return `<div class="chips ${cls}">${list.map(n =>
     `<button class="chip ${isOn(n) ? 'on' : ''}" data-act="chip" data-field="${field}" data-val="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
 }
 function counter(field, valHtml) {
@@ -157,7 +161,15 @@ function counter(field, valHtml) {
 }
 
 const stepBody = {
-  mood: () => `${rows('mood', MOODS)}<div class="sub">Wat speelt er?</div>${chips('feelings', FEELINGS)}`,
+  mood: () => {
+    /* Bij een sombere stemming staan de lastige gevoelens bovenaan, anders de fijne */
+    const groups = [['Fijn', allFeel(true), 'pos'], ['Lastig', allFeel(false), 'neg']];
+    if (form.mood != null && form.mood <= 2) groups.reverse();
+    return `${rows('mood', MOODS)}
+      <div class="sub">Wat speelt er? Meerdere mag.</div>
+      ${groups.map(([t, list, cls]) => `<div class="feelhead ${cls}">${t}</div>${chips('feelings', list, cls)}`).join('')}
+      <div class="addrow"><input class="field" id="f-newf" placeholder="Ander gevoel…" enterkeyhint="done" autocomplete="off"><button class="ghost" data-act="addf" data-pos="1">+ Fijn</button><button class="ghost" data-act="addf" data-pos="0">+ Lastig</button></div>`;
+  },
   energy: () => scale('energy', ENERGY),
   body: () => {
     const sel = Object.keys(form.complaints);
@@ -482,8 +494,10 @@ function renderCharts() {
   keys.forEach(k => (byDay[k] || []).forEach(e => (e.feelings || []).forEach(f => fc[f] = (fc[f] || 0) + 1)));
   const ftop = Object.entries(fc).sort((a, b) => b[1] - a[1]).slice(0, 8);
   const fMax = ftop.length ? ftop[0][1] : 1;
-  html += chartCard('Gevoelens', 'Hoe vaak je het aangaf',
-    ftop.length ? ftop.map(([n, c]) => `<div class="hbar"><span>${esc(n)}</span><span class="bar" style="width:${(c / fMax) * 100}%;background:#e8a35c"></span><span class="n">${c}×</span></div>`).join('') : noData);
+  const fPos = Object.entries(fc).filter(([n]) => isPosFeeling(n)).reduce((s, [, c]) => s + c, 0);
+  const fNeg = Object.values(fc).reduce((s, c) => s + c, 0) - fPos;
+  html += chartCard('Gevoelens', ftop.length ? `<span class="fdot pos"></span>Fijn ${fPos}× · <span class="fdot neg"></span>Lastig ${fNeg}×` : 'Hoe vaak je het aangaf',
+    ftop.length ? `${fPos + fNeg ? `<div class="fbal"><i class="pos" style="flex:${fPos}"></i><i class="neg" style="flex:${fNeg}"></i></div>` : ''}${ftop.map(([n, c]) => `<div class="hbar"><span>${esc(n)}</span><span class="bar" style="width:${(c / fMax) * 100}%;background:${isPosFeeling(n) ? '#7fb3a0' : '#d9824a'}"></span><span class="n">${c}×</span></div>`).join('')}` : noData);
 
   view.innerHTML = html;
 }
@@ -543,6 +557,9 @@ function renderMore() {
     <section class="mcard"><h3>Exporteren</h3>
       <p>Een tabel (CSV) die je opent in Excel, Numbers of Google Spreadsheets, bijvoorbeeld om met je huisarts te bespreken.</p>
       <div class="btnrow"><button class="ghost" data-act="csv">Exporteer als tabel</button></div></section>
+    ${data.customFeelings.length ? `<section class="mcard"><h3>Eigen gevoelens</h3>
+      <p>Tik om een eigen gevoel uit de lijst te halen. Eerder gelogde momenten blijven bewaard.</p>
+      <div class="chips">${data.customFeelings.map(f => `<button class="chip" data-act="rmf" data-val="${esc(f.name)}">${f.pos ? '🙂' : '😕'} ${esc(f.name)} ✕</button>`).join('')}</div></section>` : ''}
     ${custom.length ? `<section class="mcard"><h3>Eigen klachten</h3>
       <p>Tik om een eigen klacht uit de lijst te halen. Eerder gelogde momenten blijven bewaard.</p>
       <div class="chips">${custom.map(c => `<button class="chip" data-act="rmc" data-val="${esc(c)}">${esc(c)} ✕</button>`).join('')}</div></section>` : ''}
@@ -591,6 +608,7 @@ function importBackup(text) {
   let added = 0;
   valid.forEach(e => { if (!e.id) e.id = uid(); if (!ids.has(e.id)) { data.entries.push(e); ids.add(e.id); added++; } });
   (d.customComplaints || []).forEach(c => { if (typeof c === 'string' && !data.customComplaints.includes(c)) data.customComplaints.push(c); });
+  (d.customFeelings || []).forEach(f => { if (f && typeof f.name === 'string' && !data.customFeelings.some(x => x.name === f.name)) data.customFeelings.push({ name: f.name, pos: !!f.pos }); });
   const extra = d.c || d.priv;
   if (extra && extra.salt && extra.data && !localStorage.getItem('logboek.c') && !localStorage.getItem('logboek.priv')) {
     localStorage.setItem('logboek.c', JSON.stringify(extra));
@@ -635,6 +653,15 @@ document.addEventListener('click', async e => {
       renderSheet(); break;
     }
     case 'sev': form.complaints[val] = +b.dataset.sev; renderSheet(); break;
+    case 'addf': {
+      const inp = $('#f-newf'); const n = inp.value.trim().replace(/\s+/g, ' ').slice(0, 30);
+      if (!n) { inp.focus(); break; }
+      const name = cap(n), pos = b.dataset.pos === '1';
+      if (!FEEL_POS.includes(name) && !FEEL_NEG.includes(name) && !data.customFeelings.some(f => f.name === name)) { data.customFeelings.push({ name, pos }); persist(); }
+      if (!form.feelings.includes(name)) form.feelings.push(name);
+      renderSheet(); break;
+    }
+    case 'rmf': data.customFeelings = data.customFeelings.filter(f => f.name !== val); persist(); renderMore(); break;
     case 'addc': {
       const inp = $('#f-newc'); const n = inp.value.trim().replace(/\s+/g, ' ');
       if (!n) { inp.focus(); break; }
@@ -680,7 +707,7 @@ document.addEventListener('click', async e => {
     /* meer */
     case 'backup': {
       const d = new Date();
-      const ok = await shareOrDownload(`logboek-backup-${dayKey(d)}.json`, JSON.stringify({ app: 'logboek', version: 1, exported: d.toISOString(), entries: data.entries, customComplaints: data.customComplaints, c: (() => { try { return JSON.parse(localStorage.getItem('logboek.c')); } catch (e) { return null; } })(), g: (() => { try { return JSON.parse(localStorage.getItem('logboek.g')); } catch (e) { return null; } })() }, null, 1), 'application/json');
+      const ok = await shareOrDownload(`logboek-backup-${dayKey(d)}.json`, JSON.stringify({ app: 'logboek', version: 1, exported: d.toISOString(), entries: data.entries, customComplaints: data.customComplaints, customFeelings: data.customFeelings, c: (() => { try { return JSON.parse(localStorage.getItem('logboek.c')); } catch (e) { return null; } })(), g: (() => { try { return JSON.parse(localStorage.getItem('logboek.g')); } catch (e) { return null; } })() }, null, 1), 'application/json');
       if (ok) { data.lastBackup = d.toISOString(); persist(); renderMore(); toast('Back-up gemaakt'); }
       break;
     }
@@ -693,7 +720,7 @@ document.addEventListener('click', async e => {
     case 'rmc': data.customComplaints = data.customComplaints.filter(c => c !== val); persist(); renderMore(); break;
     case 'wipe': {
       if (!confirm('Weet je zeker dat je ALLES wilt wissen? Dit kan niet ongedaan worden.')) break;
-      data = { entries: [], customComplaints: [], lastBackup: null }; persist(); try { ['logboek.c', 'logboek.f', 'logboek.g', 'logboek.gf', 'logboek.gt', 'logboek.priv', 'logboek.privFails'].forEach(k => localStorage.removeItem(k)); } catch (e) { } if (typeof vaultWipeDb === 'function') vaultWipeDb(); toast('Alles gewist'); renderMore(); break;
+      data = { entries: [], customComplaints: [], customFeelings: [], lastBackup: null }; persist(); try { ['logboek.c', 'logboek.f', 'logboek.g', 'logboek.gf', 'logboek.gt', 'logboek.priv', 'logboek.privFails'].forEach(k => localStorage.removeItem(k)); } catch (e) { } if (typeof vaultWipeDb === 'function') vaultWipeDb(); toast('Alles gewist'); renderMore(); break;
     }
   }
 });
@@ -711,6 +738,7 @@ sheet.addEventListener('input', e => {
 });
 sheet.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'f-newc') { e.preventDefault(); $('[data-act="addc"]').click(); }
+  if (e.key === 'Enter' && e.target.id === 'f-newf') { e.preventDefault(); $(`[data-act="addf"][data-pos="${form.mood != null && form.mood <= 2 ? 0 : 1}"]`).click(); }
 });
 
 view.addEventListener('pointerdown', chartPointer);
