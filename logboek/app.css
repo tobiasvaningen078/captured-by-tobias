@@ -520,3 +520,9 @@ input[type="date"].field { -webkit-appearance: none; appearance: none; text-alig
 .fbal i { min-width: 3px; } .fbal .pos { background: var(--m4); } .fbal .neg { background: var(--m2); }
 
 /* Ontwerpregels: unslop door Damir Sokolovsky (@heydamir), CC BY 4.0 */
+
+/* Galerij: melding na toevoegen */
+.vadded { margin: 4px 0 16px; padding: 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line-2); }
+.vadded p { margin: 0 0 12px; font-size: 14px; color: var(--text-2); }
+.vadded b { color: var(--text); font-weight: 500; }
+a.ghost { text-decoration: none; }

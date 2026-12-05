@@ -127,7 +127,7 @@ function vaultClear() {
   vault.gen++;
   vault.urls.forEach(u => URL.revokeObjectURL(u)); vault.urls.clear();
   vault.items = null; vault.key = null; vault.g2 = null; vault.oldKey = null; vault.changing = false;
-  vault.tabs = null; vault.tab = 'all'; vault.selecting = false; vault.sel.clear();
+  vault.tabs = null; vault.tab = 'all'; vault.selecting = false; vault.sel.clear(); vault.justAdded = 0;
   closePicker(); closeDrawer();
   closeViewer();
 }
@@ -310,6 +310,12 @@ async function renderVault() {
       <button class="ghost lockbtn" data-act="v-back">${ic('lock')}Sluit</button>
     </div>
     <p class="lead">Versleuteld met beide codes. ${nP} ${nP === 1 ? 'foto' : "foto's"}, ${nV} ${nV === 1 ? 'video' : "video's"}.</p>
+    <button class="newbtn" data-act="v-add"><span class="plus">+</span><span><b>Toevoegen${curName ? ` aan ${esc(curName)}` : ''}</b><small>Foto's en video's uit je bibliotheek, camera of Bestanden</small></span></button>
+    <div id="vprog" class="hint" style="text-align:center;min-height:20px;margin:8px 0 0"></div>
+    ${vault.justAdded ? `<div class="vadded">
+      <p><b>${vault.justAdded} toegevoegd.</b> Ze staan nog in je Foto's-app. Een webapp mag daar niets wissen, dus verwijder ze daar zelf, en daarna uit "Recent verwijderd".</p>
+      <div class="btnrow"><a class="ghost" href="photos-redirect://" data-act="v-openphotos">Open Foto's</a><button class="ghost" data-act="v-addedok">Klaar</button></div>
+    </div>` : ''}
     <div class="vtabhead">
       <button class="vtabtitle" data-act="v-drawer" aria-label="Tabje kiezen"><h2 class="sec" style="margin:0">${vault.tab === 'all' ? 'Overzicht van alles' : esc(curName)}</h2><span class="caret">▾</span></button>
       <span>
@@ -320,8 +326,6 @@ async function renderVault() {
     ${vault.selecting ? `<div class="vselbar"><span>${vault.sel.size} geselecteerd</span><button class="ghost small" data-act="v-selall">${vault.sel.size === items.length ? 'Niets' : 'Alles'}</button><button class="ghost small" data-act="v-selmove" ${vault.sel.size ? '' : 'disabled'}>Verplaats</button><button class="ghost small danger" data-act="v-seldel" ${vault.sel.size ? '' : 'disabled'}>Wis</button></div>` : ''}
     ${items.length ? `<div class="vgrid ${vault.selecting ? 'selecting' : ''}">${items.map(it => `<button class="vthumb ${it.type === 'video' ? 'video' : ''} ${vault.sel.has(it.id) ? 'picked' : ''}" data-act="v-open" data-id="${it.id}" aria-label="${it.type === 'video' ? 'Video' : 'Foto'} bekijken"><img alt="" data-id="${it.id}">${it.type === 'video' ? `<span class="vdur">▶ ${fmtDur(it.dur)}</span>` : ''}${vault.selecting ? '<i class="vcheck"></i>' : ''}</button>`).join('')}</div>`
       : `<div class="empty-note" style="margin-top:14px">${vault.tab === 'all' ? 'Nog niets toegevoegd.' : 'Dit tabje is nog leeg. Tik op Toevoegen, of verplaats iets hierheen vanuit Alles.'}</div>`}
-    <button class="newbtn" style="margin-top:16px" data-act="v-add"><span class="plus">+</span><span><b>Toevoegen${curName ? ` aan ${esc(curName)}` : ''}</b><small>Foto's en video's uit je bibliotheek, camera of Bestanden</small></span></button>
-    <div id="vprog" class="hint" style="text-align:center;min-height:18px;margin:10px 0 0"></div>
     <section class="mcard" style="margin-top:20px">
       <h3>Goed om te weten</h3>
       <p>Wat je hier toevoegt, blijft ook in je gewone fotobibliotheek staan. Wil je het daar weg, verwijder het dan zelf in de Foto's-app en daarna uit "Recent verwijderd".</p>
@@ -422,6 +426,7 @@ vInput.addEventListener('change', async () => {
   let msg = `${ok} toegevoegd`;
   if (fail) msg += `, ${fail} mislukt`;
   if (big) msg += `, ${big} te groot (max ${VIDEO_MAX / 1048576} MB)`;
+  if (ok) vault.justAdded = (vault.justAdded || 0) + ok;
   toast(msg);
   if (tab === 'priv' && priv.view === 'photos') renderVault();
 });
@@ -571,6 +576,8 @@ document.addEventListener('click', async e => {
   if (!b) return;
   switch (b.dataset.act) {
     case 'v-back': CODES.gal.back(); break;
+    case 'v-addedok': vault.justAdded = 0; renderVault(); break;
+    case 'v-openphotos': vault.justAdded = 0; break;
     case 'v-add': priv.picking = Date.now(); vInput.click(); break;
     case 'v-open':
       if (vault.selecting) { const id = b.dataset.id; vault.sel.has(id) ? vault.sel.delete(id) : vault.sel.add(id); renderVault(); }
