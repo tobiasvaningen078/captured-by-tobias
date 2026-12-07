@@ -2,12 +2,13 @@
 
 Een webapp om bij te houden hoe het met je gaat: stemming en gevoel, energie, lichamelijke klachten, slaap, eten en drinken, bewegen en schermtijd. Je kunt meerdere keren per dag een moment loggen.
 
-- **Loggen:** tik op kleuren en emoji's, alles is optioneel.
-- **Kalender:** elke dag krijgt de kleur van je stemming. Meerdere momenten worden strepen.
-- **Grafieken:** 7, 30 of 90 dagen, plus "Wat opvalt" (bijvoorbeeld slaap tegenover stemming).
+- **Vandaag:** je dag in één oogopslag, met een tijdlijn van je momenten.
+- **Loggen:** stap voor stap, tik op kleuren en emoji's, alles is optioneel. Gevoelens in twee groepen: fijn en lastig.
+- **Kalender:** elke dag krijgt de kleur van je stemming. Meerdere momenten worden taartpunten.
+- **Inzicht:** grafieken over 7, 30 of 90 dagen, plus "Wat opvalt" (bijvoorbeeld slaap tegenover stemming).
 - **Meer:** back-up maken en terugzetten, exporteren als tabel (CSV).
 
-Alles blijft privé op je telefoon (er gaat niets naar internet). De app werkt ook offline.
+Alles blijft privé op je telefoon (er gaat niets naar internet). De app werkt ook offline en haalt bij het openen vanzelf de nieuwste versie op.
 
 ## Op je iPhone zetten
 
