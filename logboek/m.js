@@ -40,7 +40,7 @@ async function vdbWrite(fn, store = 'p') {
 }
 function vaultWipeDb() {
   try { indexedDB.deleteDatabase(VDB_NAME); } catch (e) { }
-  try { localStorage.removeItem(GAL_KEY); localStorage.removeItem(GAL_TABS); } catch (e) { }
+  try { localStorage.removeItem(GAL_KEY); localStorage.removeItem(GAL_TABS); localStorage.removeItem(GAL_COUNTS); localStorage.removeItem(GAL_SORT); } catch (e) { }
   vaultClear();
 }
 
@@ -127,7 +127,7 @@ function vaultClear() {
   vault.gen++;
   vault.urls.forEach(u => URL.revokeObjectURL(u)); vault.urls.clear();
   vault.items = null; vault.key = null; vault.g2 = null; vault.oldKey = null; vault.changing = false;
-  vault.tabs = null; vault.tab = 'all'; vault.selecting = false; vault.sel.clear(); vault.justAdded = 0;
+  vault.tabs = null; vault.counts = null; vault.tab = 'all'; vault.selecting = false; vault.sel.clear(); vault.justAdded = 0;
   closePicker(); closeDrawer();
   closeViewer();
 }
@@ -197,12 +197,38 @@ async function galTabsSave() {
   const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, vault.key, tEnc.encode(JSON.stringify(vault.tabs)));
   localStorage.setItem(GAL_TABS, JSON.stringify({ iv: toB64(iv), ct: toB64(ct) }));
 }
+/* --- turven per foto/video: aantallen versleuteld met de galerijsleutel --- */
+const GAL_COUNTS = 'logboek.gn', GAL_SORT = 'logboek.gs';
+async function galCountsLoad() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(GAL_COUNTS));
+    if (!raw) return {};
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(raw.iv) }, vault.key, fromB64(raw.ct));
+    return JSON.parse(tDec.decode(pt)) || {};
+  } catch (e) { return {}; }
+}
+async function galCountsSave() {
+  const iv = rnd(12);
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, vault.key, tEnc.encode(JSON.stringify(vault.counts || {})));
+  localStorage.setItem(GAL_COUNTS, JSON.stringify({ iv: toB64(iv), ct: toB64(ct) }));
+}
+const countOf = id => (vault.counts && vault.counts[id]) || 0;
+const SORTS = { new: 'Nieuwste eerst', most: 'Meest geturfd', least: 'Minst geturfd' };
+function galSort() { try { const s = localStorage.getItem(GAL_SORT); return SORTS[s] ? s : 'new'; } catch (e) { return 'new'; } }
+function tallyIcon() { return '<svg viewBox="0 0 16 12" aria-hidden="true"><path d="M2 1v10M5 1v10M8 1v10M11 1v10M0.5 9.5 13.5 2.5"/></svg>'; }
+
 /* Tabjes altijd op alfabetische volgorde (hoofdletters en cijfers slim gesorteerd) */
 const sortedTabs = () => [...(vault.tabs || [])].sort((a, b) => a.name.localeCompare(b.name, 'nl', { sensitivity: 'base', numeric: true }));
 const curTab = () => vault.tab !== 'all' && (vault.tabs || []).some(t => t.id === vault.tab) ? vault.tab : undefined;
 function visibleItems() {
   const items = vault.items || [];
-  return vault.tab === 'all' ? items : items.filter(i => i.tab === vault.tab);
+  const list = vault.tab === 'all' ? [...items] : items.filter(i => i.tab === vault.tab);
+  const s = galSort();
+  const byNew = (a, b) => b.created.localeCompare(a.created);
+  if (s === 'most') list.sort((a, b) => countOf(b.id) - countOf(a.id) || byNew(a, b));
+  else if (s === 'least') list.sort((a, b) => countOf(a.id) - countOf(b.id) || byNew(a, b));
+  else list.sort(byNew);
+  return list;
 }
 async function setItemsTab(ids, tabId) {
   const set = new Set(ids);
@@ -293,6 +319,10 @@ async function renderVault() {
     catch (e) { vault.items = []; toast('Opslag niet beschikbaar'); }
     if (gen !== vault.gen || !priv.data || priv.view !== 'photos' || !vault.key) return;
   }
+  if (!vault.counts) {
+    vault.counts = await galCountsLoad();
+    if (gen !== vault.gen || !vault.key) return;
+  }
   if (!vault.tabs) {
     vault.tabs = await galTabsLoad();
     if (gen !== vault.gen || !vault.key) return;
@@ -320,11 +350,12 @@ async function renderVault() {
       <button class="vtabtitle" data-act="v-drawer" aria-label="Tabje kiezen"><h2 class="sec" style="margin:0">${vault.tab === 'all' ? 'Overzicht van alles' : esc(curName)}</h2><span class="caret">▾</span></button>
       <span>
         ${vault.tab !== 'all' ? `<button class="ghost small" data-act="v-tabmenu" aria-label="Tabje beheren">⋯</button>` : ''}
+        ${items.length > 1 ? `<button class="ghost small" data-act="v-sort" aria-label="Sorteren: ${SORTS[galSort()]}" title="Sorteren"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg></button>` : ''}
         ${items.length ? `<button class="ghost small" data-act="v-select">${vault.selecting ? 'Klaar' : 'Selecteer'}</button>` : ''}
       </span>
     </div>
     ${vault.selecting ? `<div class="vselbar"><span>${vault.sel.size} geselecteerd</span><button class="ghost small" data-act="v-selall">${vault.sel.size === items.length ? 'Niets' : 'Alles'}</button><button class="ghost small" data-act="v-selmove" ${vault.sel.size ? '' : 'disabled'}>Verplaats</button><button class="ghost small danger" data-act="v-seldel" ${vault.sel.size ? '' : 'disabled'}>Wis</button></div>` : ''}
-    ${items.length ? `<div class="vgrid ${vault.selecting ? 'selecting' : ''}">${items.map(it => `<button class="vthumb ${it.type === 'video' ? 'video' : ''} ${vault.sel.has(it.id) ? 'picked' : ''}" data-act="v-open" data-id="${it.id}" aria-label="${it.type === 'video' ? 'Video' : 'Foto'} bekijken"><img alt="" data-id="${it.id}">${it.type === 'video' ? `<span class="vdur">▶ ${fmtDur(it.dur)}</span>` : ''}${vault.selecting ? '<i class="vcheck"></i>' : ''}</button>`).join('')}</div>`
+    ${items.length ? `<div class="vgrid ${vault.selecting ? 'selecting' : ''}">${items.map(it => `<button class="vthumb ${it.type === 'video' ? 'video' : ''} ${vault.sel.has(it.id) ? 'picked' : ''}" data-act="v-open" data-id="${it.id}" aria-label="${it.type === 'video' ? 'Video' : 'Foto'} bekijken"><img alt="" data-id="${it.id}">${it.type === 'video' ? `<span class="vdur">▶ ${fmtDur(it.dur)}</span>` : ''}${countOf(it.id) ? `<span class="vtally" aria-label="${countOf(it.id)} keer geturfd">${tallyIcon()}${countOf(it.id)}</span>` : ''}${vault.selecting ? '<i class="vcheck"></i>' : ''}</button>`).join('')}</div>`
       : `<div class="empty-note" style="margin-top:14px">${vault.tab === 'all' ? 'Nog niets toegevoegd.' : 'Dit tabje is nog leeg. Tik op Toevoegen, of verplaats iets hierheen vanuit Alles.'}</div>`}
     <section class="mcard" style="margin-top:20px">
       <h3>Goed om te weten</h3>
@@ -452,6 +483,7 @@ async function openViewer(id) {
     <div class="vimg">${isVid ? `<div class="vload">Video ontsleutelen…</div>` : `<img alt="" src="${vault.urls.get(id) || ''}">`}</div>
     <button class="vnav prev" data-act="v-prev" aria-label="Vorige" ${idx === 0 ? 'hidden' : ''}>‹</button>
     <button class="vnav next" data-act="v-next" aria-label="Volgende" ${idx === items.length - 1 ? 'hidden' : ''}>›</button>
+    <div class="vtallyrow"><span>Geturfd <b id="vtn">${countOf(id)}×</b></span><button class="ghost small" data-act="v-untally" aria-label="Eén eraf">−1</button><button class="ghost small vt-add" data-act="v-tally" aria-label="Eén erbij">+1</button></div>
     <div class="vfoot"><button class="ghost" data-act="v-share">Bewaar</button><button class="ghost" data-act="v-move">Tabje${it.tab ? ': ' + esc((vault.tabs || []).find(t => t.id === it.tab)?.name || '') : ''}</button><button class="ghost danger" data-act="v-del">Wis</button></div>`;
   vault.viewing = id;
   try {
@@ -495,7 +527,7 @@ async function vaultDelete(it) {
 async function vaultBackup() {
   const all = await vdbAll();
   if (!all.length) { toast('Nog niets om te bewaren'); return; }
-  const header = { app: 'logboek-m', v: 2, tabs: vault.tabs || [], items: [] };
+  const header = { app: 'logboek-m', v: 2, tabs: vault.tabs || [], counts: vault.counts || await galCountsLoad(), items: [] };
   const parts = [];
   for (const it of all) {
     const h = { id: it.id, created: it.created, type: it.type || 'photo', k: it.k || 1, tab: it.tab, tiv: toB64(it.tiv), tlen: it.tct.byteLength };
@@ -539,6 +571,11 @@ async function vaultRestore(file) {
     if (!have.has(h.id)) { await vdbWrite(s => s.put(item)); added++; }
   }
   if (p) p.textContent = '';
+  if (header.counts && typeof header.counts === 'object') {
+    if (!vault.counts) vault.counts = await galCountsLoad();
+    for (const [id, n] of Object.entries(header.counts)) if (Number.isFinite(n) && n > (vault.counts[id] || 0)) vault.counts[id] = Math.min(9999, Math.floor(n));
+    await galCountsSave();
+  }
   if (Array.isArray(header.tabs)) {
     if (!vault.tabs) vault.tabs = await galTabsLoad();
     header.tabs.forEach(t => { if (t && t.id && !vault.tabs.some(x => x.id === t.id)) vault.tabs.push({ id: t.id, name: String(t.name || 'Tabje').slice(0, 40) }); });
@@ -576,6 +613,17 @@ document.addEventListener('click', async e => {
   if (!b) return;
   switch (b.dataset.act) {
     case 'v-back': CODES.gal.back(); break;
+    case 'v-tally': case 'v-untally': {
+      const id = vault.viewing; if (!id || !vault.counts) break;
+      const n = Math.max(0, countOf(id) + (b.dataset.act === 'v-tally' ? 1 : -1));
+      if (n) vault.counts[id] = n; else delete vault.counts[id];
+      await galCountsSave();
+      const el = document.getElementById('vtn'); if (el) el.textContent = `${n}×`;
+      renderVault(); break;
+    }
+    case 'v-sort':
+      showPicker('Sorteren', Object.entries(SORTS).map(([k, l]) => ({ label: (galSort() === k ? '✓ ' : '') + l, on: galSort() === k, run: () => { try { localStorage.setItem(GAL_SORT, k); } catch (e) { } renderVault(); view.scrollTop = 0; } })));
+      break;
     case 'v-addedok': vault.justAdded = 0; renderVault(); break;
     case 'v-openphotos': vault.justAdded = 0; break;
     case 'v-add': priv.picking = Date.now(); vInput.click(); break;
@@ -609,6 +657,7 @@ document.addEventListener('click', async e => {
       const del = (vault.items || []).filter(i => vault.sel.has(i.id));
       for (const it of del) { await vaultDelete(it); const u = vault.urls.get(it.id); if (u) URL.revokeObjectURL(u); vault.urls.delete(it.id); }
       vault.items = vault.items.filter(i => !vault.sel.has(i.id));
+      if (vault.counts) { del.forEach(it => delete vault.counts[it.id]); await galCountsSave(); }
       toast(`${del.length} gewist`); vault.sel.clear(); vault.selecting = false; renderVault(); break;
     }
     case 'v-move': if (vault.viewing) moveChooser([vault.viewing]); break;
@@ -634,6 +683,7 @@ document.addEventListener('click', async e => {
       await vaultDelete(it);
       const u = vault.urls.get(it.id); if (u) URL.revokeObjectURL(u); vault.urls.delete(it.id);
       vault.items = vault.items.filter(x => x.id !== it.id);
+      if (vault.counts && vault.counts[it.id]) { delete vault.counts[it.id]; await galCountsSave(); }
       const after = visibleItems();
       const nxt = after[i] || after[i - 1];
       if (nxt) openViewer(nxt.id); else closeViewer();

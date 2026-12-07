@@ -738,7 +738,7 @@ document.addEventListener('click', async e => {
     case 'rmc': data.customComplaints = data.customComplaints.filter(c => c !== val); persist(); renderMore(); break;
     case 'wipe': {
       if (!confirm('Weet je zeker dat je ALLES wilt wissen? Dit kan niet ongedaan worden.')) break;
-      data = { entries: [], customComplaints: [], customFeelings: [], lastBackup: null }; persist(); try { ['logboek.c', 'logboek.f', 'logboek.g', 'logboek.gf', 'logboek.gt', 'logboek.priv', 'logboek.privFails'].forEach(k => localStorage.removeItem(k)); } catch (e) { } if (typeof vaultWipeDb === 'function') vaultWipeDb(); toast('Alles gewist'); renderMore(); break;
+      data = { entries: [], customComplaints: [], customFeelings: [], lastBackup: null }; persist(); try { ['logboek.c', 'logboek.f', 'logboek.g', 'logboek.gf', 'logboek.gt', 'logboek.gn', 'logboek.gs', 'logboek.priv', 'logboek.privFails'].forEach(k => localStorage.removeItem(k)); } catch (e) { } if (typeof vaultWipeDb === 'function') vaultWipeDb(); toast('Alles gewist'); renderMore(); break;
     }
   }
 });
