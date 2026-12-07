@@ -526,3 +526,16 @@ input[type="date"].field { -webkit-appearance: none; appearance: none; text-alig
 .vadded p { margin: 0 0 12px; font-size: 14px; color: var(--text-2); }
 .vadded b { color: var(--text); font-weight: 500; }
 a.ghost { text-decoration: none; }
+
+/* Verborgen deel: turven */
+.tallyrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.tallybox { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.tally-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--text-2); }
+.tally-h b { font-size: 20px; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.tally-marks { display: flex; flex-wrap: wrap; gap: 4px 8px; min-height: 28px; align-items: center; }
+.tally-g { width: 32px; height: 28px; fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+.tally-none { font-size: 13px; color: var(--text-3); }
+.tally-btns { display: flex; gap: 8px; }
+.tally-add { flex: 1; min-height: 44px; font-size: 17px; background: var(--text); color: var(--ink); box-shadow: none; }
+.tally-add:active { background: var(--text-2); }
+.tally-undo { flex: none; width: 44px; min-height: 44px; padding: 0; color: var(--text-2); }

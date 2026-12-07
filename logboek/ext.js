@@ -32,7 +32,59 @@ const KIND_LABEL = { sex: 'Seks', mast: 'Masturbatie' };
 const priv = { key: null, data: null, mode: 'pin', changing: false, form: null, lastTouch: 0, view: 'log', picking: 0 };
 
 function privBlankForm() {
-  return { kind: 'mast', date: dayKey(new Date()), count: 1, ways: [], feel: null, libido: null, note: '' };
+  return { kind: 'mast', date: dayKey(new Date()), count: 1, ways: [], feel: null, libido: null, note: '', pen: null, penTypes: [], oral: [], partnerCame: null, toy: null };
+}
+
+/* --- seks: extra keuzes --- */
+const PEN_TYPES = ['Vaginaal', 'Anaal'];
+const ORAL_TYPES = ['Pijpen', 'Beffen'];
+const CAME_LABEL = { ja: 'Partner klaargekomen', nee: 'Partner niet klaargekomen', onbekend: 'Partner klaargekomen: weet ik niet' };
+function sexSummary(sx) {
+  if (!sx) return [];
+  const out = [];
+  if (sx.pen === 'ja') out.push('Penetratie' + (sx.penTypes?.length ? `: ${sx.penTypes.join(' en ').toLowerCase()}` : ''));
+  if (sx.pen === 'nee') out.push('Geen penetratie');
+  if (sx.oral?.length) out.push(sx.oral.join(', '));
+  if (sx.partnerCame) out.push(CAME_LABEL[sx.partnerCame]);
+  if (sx.toy) out.push(sx.toy === 'met' ? 'Met speeltje' : 'Zonder speeltje');
+  return out;
+}
+function privSeg(field, opts) {
+  return `<div class="kindsel">${opts.map(([v, l]) => `<button class="${priv.form[field] === v ? 'on' : ''}" data-act="p-opt" data-field="${field}" data-val="${v}">${l}</button>`).join('')}</div>`;
+}
+function privMulti(field, list) {
+  return `<div class="chips">${list.map(n => `<button class="chip ${priv.form[field].includes(n) ? 'on' : ''}" data-act="p-multi" data-field="${field}" data-val="${n}">${n}</button>`).join('')}</div>`;
+}
+
+/* --- turven: elke tik is meteen één keer vandaag --- */
+function tallyMarks(n) {
+  if (!n) return '<span class="tally-none">Nog niets vandaag</span>';
+  let out = '';
+  for (let g = 0; g < Math.ceil(n / 5); g++) {
+    const k = Math.min(5, n - g * 5);
+    let lines = '';
+    for (let i = 0; i < Math.min(k, 4); i++) lines += `<line x1="${5 + i * 7}" y1="3" x2="${5 + i * 7}" y2="25"/>`;
+    if (k === 5) lines += '<line x1="1" y1="22" x2="30" y2="6"/>';
+    out += `<svg class="tally-g" viewBox="0 0 32 28" aria-hidden="true">${lines}</svg>`;
+  }
+  return out;
+}
+function tallyToday(kind) {
+  const k = dayKey(new Date());
+  return priv.data.entries.filter(e => e.date === k && e.kind === kind).reduce((s, e) => s + (e.count ?? 1), 0);
+}
+function tallyBox(kind) {
+  const n = tallyToday(kind);
+  const k = dayKey(new Date());
+  const canUndo = priv.data.entries.some(e => e.date === k && e.kind === kind && e.quick);
+  return `<div class="tallybox">
+      <div class="tally-h"><span>${KIND_LABEL[kind]}</span><b>${n}×</b></div>
+      <div class="tally-marks" aria-label="${n} keer vandaag">${tallyMarks(n)}</div>
+      <div class="tally-btns">
+        <button class="ghost tally-add" data-act="p-tally" data-k="${kind}" aria-label="${KIND_LABEL[kind]} plus één">+1</button>
+        <button class="ghost tally-undo" data-act="p-untally" data-k="${kind}" aria-label="Laatste tik weghalen" ${canUndo ? '' : 'disabled'}>−1</button>
+      </div>
+    </div>`;
 }
 
 /* --- versleuteling --- */
@@ -318,6 +370,12 @@ function renderPrivOpen() {
     <p class="lead">Versleuteld opgeslagen. Vergrendelt vanzelf als je weggaat, de app sluit of 2 minuten niets doet.</p>
 
     <section class="mcard">
+      <h3>Vandaag turven</h3>
+      <div class="tallyrow">${tallyBox('mast')}${tallyBox('sex')}</div>
+      <p class="hint" style="margin-top:12px">Elke tik op +1 telt meteen als één keer vandaag. Wil je meer vastleggen, gebruik dan het formulier hieronder.</p>
+    </section>
+
+    <section class="mcard">
       <div class="kindsel">
         <button class="${f.kind === 'mast' ? 'on' : ''}" data-act="p-kind" data-k="mast">Masturbatie</button>
         <button class="${f.kind === 'sex' ? 'on' : ''}" data-act="p-kind" data-k="sex">Seks</button>
@@ -329,6 +387,12 @@ function renderPrivOpen() {
       ${f.kind === 'mast' && f.count > 0 ? `<div class="sub">Op welke manier?</div>
         <div class="chips">${ways.map(w => `<button class="chip ${f.ways.includes(w) ? 'on' : ''}" data-act="p-way" data-val="${esc(w)}">${esc(w)}</button>`).join('')}</div>
         <div class="addrow"><input class="field" id="p-neww" placeholder="Andere manier…" autocomplete="off" enterkeyhint="done"><button class="ghost" data-act="p-addway">Voeg toe</button></div>` : ''}
+      ${f.kind === 'sex' && f.count > 0 ? `
+        <div class="sub">Penetratie</div>${privSeg('pen', [['ja', 'Ja'], ['nee', 'Nee']])}
+        ${f.pen === 'ja' ? `<div class="sub">Hoe</div>${privMulti('penTypes', PEN_TYPES)}` : ''}
+        <div class="sub">Oraal</div>${privMulti('oral', ORAL_TYPES)}
+        <div class="sub">Is je partner klaargekomen?</div>${privSeg('partnerCame', [['ja', 'Ja'], ['nee', 'Nee'], ['onbekend', 'Weet ik niet']])}
+        <div class="sub">Speeltje</div>${privSeg('toy', [['met', 'Met'], ['zonder', 'Zonder']])}` : ''}
       ${f.count > 0 ? `<div class="sub">Hoe voelde je je erna?</div>${privScale('feel', FEEL)}` : ''}
       <div class="sub">Hoeveel zin had je?</div>${privScale('libido', LIBIDO)}
       <div class="sub">Notitie</div>
@@ -362,7 +426,8 @@ function renderPrivOpen() {
     ${recent.length ? recent.map(e => `
       <div class="plog">
         <div><b>${KIND_LABEL[e.kind]}${(e.count ?? 1) === 0 ? ' · niet gedaan' : (e.count ?? 1) > 1 ? ` · ${e.count}×` : ''}</b>
-          <p>${cap(fmtDay(e.date, { weekday: 'short', day: 'numeric', month: 'short' }))}${e.ways?.length ? ` · ${esc(e.ways.join(', '))}` : ''}${e.feel ? ` · ${FEEL[e.feel - 1].e}` : ''}${e.libido ? ` · ${LIBIDO[e.libido - 1].e}` : ''}</p>
+          <p>${cap(fmtDay(e.date, { weekday: 'short', day: 'numeric', month: 'short' }))}${e.ways?.length ? ` · ${esc(e.ways.join(', '))}` : ''}${e.feel ? ` · ${FEEL[e.feel - 1].e}` : ''}${e.libido ? ` · ${LIBIDO[e.libido - 1].e}` : ''}${e.quick ? ' · geturfd' : ''}</p>
+          ${e.sex && sexSummary(e.sex).length ? `<p>${esc(sexSummary(e.sex).join(' · '))}</p>` : ''}
           ${e.note ? `<p class="note">${esc(e.note)}</p>` : ''}</div>
         <button class="icon-btn" data-act="p-del" data-id="${e.id}" aria-label="Wissen">${ICON_DEL}</button>
       </div>`).join('') : '<div class="empty-note">Nog niets gelogd.</div>'}
@@ -391,10 +456,11 @@ function renderPrivOpen() {
 
 function privCSV() {
   const q = v => { const s = String(v ?? ''); return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const head = ['Datum', 'Soort', 'Aantal', 'Manier', 'Gevoel erna (1-5)', 'Zin (1-5)', 'Notitie'];
+  const head = ['Datum', 'Soort', 'Aantal', 'Manier', 'Penetratie', 'Soort penetratie', 'Oraal', 'Partner klaargekomen', 'Speeltje', 'Gevoel erna (1-5)', 'Zin (1-5)', 'Notitie'];
   const out = [...priv.data.entries].sort((a, b) => a.date.localeCompare(b.date)).map(e => {
     const [y, m, d] = e.date.split('-');
-    return [`${d}-${m}-${y}`, KIND_LABEL[e.kind], e.count ?? 1, (e.ways || []).join(', '), e.feel ?? '', e.libido ?? '', e.note || ''].map(q).join(';');
+    const sx = e.sex || {};
+    return [`${d}-${m}-${y}`, KIND_LABEL[e.kind], e.count ?? 1, (e.ways || []).join(', '), sx.pen || '', (sx.penTypes || []).join(', '), (sx.oral || []).join(', '), sx.partnerCame === 'onbekend' ? 'weet niet' : (sx.partnerCame || ''), sx.toy || '', e.feel ?? '', e.libido ?? '', e.note || ''].map(q).join(';');
   });
   return '﻿' + [head.join(';'), ...out].join('\r\n');
 }
@@ -415,6 +481,23 @@ document.addEventListener('click', async e => {
     case 'p-kind': priv.form.kind = b.dataset.k; renderPriv(); break;
     case 'p-inc': priv.form.count = Math.max(0, Math.min(20, priv.form.count + +b.dataset.d)); renderPriv(); break;
     case 'p-set': { const v = +b.dataset.val, fld = b.dataset.field; priv.form[fld] = priv.form[fld] === v ? null : v; renderPriv(); break; }
+    case 'p-opt': { const fld = b.dataset.field, v = b.dataset.val; priv.form[fld] = priv.form[fld] === v ? null : v; if (fld === 'pen' && priv.form.pen !== 'ja') priv.form.penTypes = []; renderPriv(); break; }
+    case 'p-multi': { const a = priv.form[b.dataset.field], v = b.dataset.val, i = a.indexOf(v); i >= 0 ? a.splice(i, 1) : a.push(v); renderPriv(); break; }
+    case 'p-tally': {
+      const kind = b.dataset.k;
+      priv.data.entries.push({ id: uid(), created: new Date().toISOString(), date: dayKey(new Date()), kind, count: 1, ways: [], feel: null, libido: null, note: '', quick: true });
+      if (await privSave()) { const st = view.scrollTop; renderPriv(); view.scrollTop = st; toast(`${KIND_LABEL[kind]}: ${tallyToday(kind)}× vandaag`); }
+      break;
+    }
+    case 'p-untally': {
+      const kind = b.dataset.k, k = dayKey(new Date());
+      const q = priv.data.entries.filter(e => e.date === k && e.kind === kind && e.quick).sort((x, y) => (x.created || '').localeCompare(y.created || ''));
+      if (!q.length) break;
+      const last = q[q.length - 1];
+      priv.data.entries = priv.data.entries.filter(e => e.id !== last.id);
+      if (await privSave()) { const st = view.scrollTop; renderPriv(); view.scrollTop = st; toast('Laatste tik weggehaald'); }
+      break;
+    }
     case 'p-way': { const a = priv.form.ways, v = b.dataset.val, i = a.indexOf(v); i >= 0 ? a.splice(i, 1) : a.push(v); renderPriv(); break; }
     case 'p-addway': {
       const inp = $('#p-neww'); const n = cap(inp.value.trim().replace(/\s+/g, ' '));
@@ -426,7 +509,8 @@ document.addEventListener('click', async e => {
     case 'p-save': {
       const f = priv.form;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) { toast('Kies een datum'); break; }
-      priv.data.entries.push({ id: uid(), created: new Date().toISOString(), date: f.date, kind: f.kind, count: f.count, ways: f.kind === 'mast' && f.count > 0 ? [...f.ways] : [], feel: f.count > 0 ? f.feel : null, libido: f.libido, note: f.note.trim() });
+      priv.data.entries.push({ id: uid(), created: new Date().toISOString(), date: f.date, kind: f.kind, count: f.count, ways: f.kind === 'mast' && f.count > 0 ? [...f.ways] : [], feel: f.count > 0 ? f.feel : null, libido: f.libido, note: f.note.trim(),
+        ...(f.kind === 'sex' && f.count > 0 && (f.pen || f.oral.length || f.partnerCame || f.toy) ? { sex: { pen: f.pen, penTypes: f.pen === 'ja' ? [...f.penTypes] : [], oral: [...f.oral], partnerCame: f.partnerCame, toy: f.toy } } : {}) });
       if (await privSave()) { priv.form = { ...privBlankForm(), kind: f.kind }; renderPriv(); view.scrollTop = 0; toast('Opgeslagen'); }
       break;
     }
