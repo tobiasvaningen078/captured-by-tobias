@@ -69,17 +69,24 @@ function tallyMarks(n) {
   }
   return out;
 }
+const tallyDayKey = () => priv.tallyDay || dayKey(new Date());
+function tallyDayLabel() {
+  const k = tallyDayKey(), t = new Date(); const y = new Date(); y.setDate(t.getDate() - 1);
+  if (k === dayKey(t)) return 'Vandaag';
+  if (k === dayKey(y)) return 'Gisteren';
+  return cap(fmtDay(k, { weekday: 'short', day: 'numeric', month: 'short' }));
+}
 function tallyToday(kind) {
-  const k = dayKey(new Date());
+  const k = tallyDayKey();
   return priv.data.entries.filter(e => e.date === k && e.kind === kind).reduce((s, e) => s + (e.count ?? 1), 0);
 }
 function tallyBox(kind) {
   const n = tallyToday(kind);
-  const k = dayKey(new Date());
+  const k = tallyDayKey();
   const canUndo = priv.data.entries.some(e => e.date === k && e.kind === kind && e.quick);
   return `<div class="tallybox">
       <div class="tally-h"><span>${KIND_LABEL[kind]}</span><b>${n}×</b></div>
-      <div class="tally-marks" aria-label="${n} keer vandaag">${tallyMarks(n)}</div>
+      <div class="tally-marks" aria-label="${n} keer">${tallyMarks(n)}</div>
       <div class="tally-btns">
         <button class="ghost tally-add" data-act="p-tally" data-k="${kind}" aria-label="${KIND_LABEL[kind]} plus één">+1</button>
         <button class="ghost tally-undo" data-act="p-untally" data-k="${kind}" aria-label="Laatste tik weghalen" ${canUndo ? '' : 'disabled'}>−1</button>
@@ -142,7 +149,7 @@ async function privUnlock(secret) {
 }
 function privLock() {
   priv.key = null; priv.data = null; priv.form = null; priv.changing = false; privSalt = null;
-  priv.view = 'log'; priv.picking = 0;
+  priv.view = 'log'; priv.picking = 0; priv.tallyDay = null;
   codeReset(null);
   if (typeof vaultClear === 'function') vaultClear();
 }
@@ -370,9 +377,14 @@ function renderPrivOpen() {
     <p class="lead">Versleuteld opgeslagen. Vergrendelt vanzelf als je weggaat, de app sluit of 2 minuten niets doet.</p>
 
     <section class="mcard">
-      <h3>Vandaag turven</h3>
+      <h3>Turven</h3>
+      <div class="tallyday">
+        <button class="ghost small" data-act="p-tday" data-d="-1" aria-label="Dag eerder">‹</button>
+        <label class="tallydate"><span>${tallyDayLabel()}</span><input type="date" id="p-tdate" value="${tallyDayKey()}" max="${dayKey(new Date())}" aria-label="Kies een dag om te turven"></label>
+        <button class="ghost small" data-act="p-tday" data-d="1" aria-label="Dag later" ${tallyDayKey() >= dayKey(new Date()) ? 'disabled' : ''}>›</button>
+      </div>
       <div class="tallyrow">${tallyBox('mast')}${tallyBox('sex')}</div>
-      <p class="hint" style="margin-top:12px">Elke tik op +1 telt meteen als één keer vandaag. Wil je meer vastleggen, gebruik dan het formulier hieronder.</p>
+      <p class="hint" style="margin-top:12px">Elke tik op +1 telt meteen als één keer op de gekozen dag. Met ‹ en › of door op de dag te tikken, turf je met terugwerkende kracht. Wil je meer vastleggen, gebruik dan het formulier hieronder.</p>
     </section>
 
     <section class="mcard">
@@ -483,14 +495,20 @@ document.addEventListener('click', async e => {
     case 'p-set': { const v = +b.dataset.val, fld = b.dataset.field; priv.form[fld] = priv.form[fld] === v ? null : v; renderPriv(); break; }
     case 'p-opt': { const fld = b.dataset.field, v = b.dataset.val; priv.form[fld] = priv.form[fld] === v ? null : v; if (fld === 'pen' && priv.form.pen !== 'ja') priv.form.penTypes = []; renderPriv(); break; }
     case 'p-multi': { const a = priv.form[b.dataset.field], v = b.dataset.val, i = a.indexOf(v); i >= 0 ? a.splice(i, 1) : a.push(v); renderPriv(); break; }
+    case 'p-tday': {
+      const d = keyToDate(tallyDayKey()); d.setDate(d.getDate() + +b.dataset.d);
+      const k = dayKey(d); if (k > dayKey(new Date())) break;
+      priv.tallyDay = k === dayKey(new Date()) ? null : k;
+      const st = view.scrollTop; renderPriv(); view.scrollTop = st; break;
+    }
     case 'p-tally': {
       const kind = b.dataset.k;
-      priv.data.entries.push({ id: uid(), created: new Date().toISOString(), date: dayKey(new Date()), kind, count: 1, ways: [], feel: null, libido: null, note: '', quick: true });
-      if (await privSave()) { const st = view.scrollTop; renderPriv(); view.scrollTop = st; toast(`${KIND_LABEL[kind]}: ${tallyToday(kind)}× vandaag`); }
+      priv.data.entries.push({ id: uid(), created: new Date().toISOString(), date: tallyDayKey(), kind, count: 1, ways: [], feel: null, libido: null, note: '', quick: true });
+      if (await privSave()) { const st = view.scrollTop; renderPriv(); view.scrollTop = st; toast(`${KIND_LABEL[kind]}: ${tallyToday(kind)}× ${tallyDayLabel() === 'Vandaag' ? 'vandaag' : tallyDayLabel() === 'Gisteren' ? 'gisteren' : 'op ' + tallyDayLabel().toLowerCase()}`); }
       break;
     }
     case 'p-untally': {
-      const kind = b.dataset.k, k = dayKey(new Date());
+      const kind = b.dataset.k, k = tallyDayKey();
       const q = priv.data.entries.filter(e => e.date === k && e.kind === kind && e.quick).sort((x, y) => (x.created || '').localeCompare(y.created || ''));
       if (!q.length) break;
       const last = q[q.length - 1];
@@ -545,6 +563,13 @@ view.addEventListener('submit', e => {
   e.preventDefault();
   const i = $('#c-pass'); const v = i ? i.value : ''; if (i) i.value = '';
   codeSubmit(v);
+});
+view.addEventListener('change', e => {
+  if (e.target.id !== 'p-tdate' || !priv.data) return;
+  const v = e.target.value, today = dayKey(new Date());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v > today) return;
+  priv.tallyDay = v === today ? null : v;
+  const st = view.scrollTop; renderPriv(); view.scrollTop = st;
 });
 view.addEventListener('input', e => {
   if (!priv.form) return;
