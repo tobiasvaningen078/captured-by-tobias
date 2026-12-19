@@ -33,9 +33,13 @@ const idOf = (uri, kind) => { const m = /^spotify:(episode|track):([A-Za-z0-9]+)
 const listOf = r => { if (r.data === null && !r.text) return []; const d = r.data; if (!d || !Array.isArray(d.entities)) throw new Error("Spotify gaf een andere vorm"); return d.entities; };
 // De 4 favoriete podcasts, als Spotify-id's.
 const FAVS = ["spotify:show:3gcDpMbGdnRIJK3t0L0gFN", "spotify:show:0M7Mo3pN1Hcc5ImqHP20H4", "spotify:show:4vA9SJVttYbwhO64kmb89V", "spotify:show:0KDSiH2knmcnEFo2tQZX0M"];
-const episodesOf = results => { const seen = new Set(), out = [];
-  for (const e of results.flatMap(listOf)) { const id = e && idOf(e.uri, "episode"), show = str(e?.parent?.name); if (!id || seen.has(show)) continue; seen.add(show); out.push({ id, title: str(e.name), show, date: str(e.release_date).slice(0, 10) }); }
+// Per podcast (nieuwste eerst): alleen de afleveringen die nieuwer zijn dan de laatst beluisterde. Weet de widget niet wat je hebt geluisterd (played null), dan alleen de nieuwste.
+const episodesOf = (results, played) => { const out = [];
+  for (const r of results) { const list = listOf(r).filter(e => e && idOf(e.uri, "episode"));
+    const cut = played ? list.findIndex(e => played.has(idOf(e.uri, "episode"))) : 1;
+    for (const e of cut < 0 ? list : list.slice(0, cut)) out.push({ id: idOf(e.uri, "episode"), title: str(e.name), show: str(e?.parent?.name), date: str(e.release_date).slice(0, 10) }); }
   return out.sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0)).slice(0, 12); };
+const playedOf = r => new Set(listOf(r).map(e => idOf(e?.uri, "episode")).filter(Boolean));
 const songsOf = r => listOf(r).map(e => ({ id: idOf(e?.uri, "track"), name: str(e?.name), artist: str(e?.creators?.[0]?.name) })).filter(x => x.id).slice(0, 3);
 const fresh = (ep, ctx) => { const n = daysUntil(ep.date, ctx.now, ctx.timeZone); return n <= 0 && n > -NEW_DAYS; };
 const when = (ep, ctx) => { const n = daysUntil(ep.date, ctx.now, ctx.timeZone); return isNaN(n) ? "" : n === 0 ? "vandaag" : n === -1 ? "gisteren" : sayDay(dayOf(ep.date, ctx.timeZone), "nl-NL", { day: "numeric", month: "short" }).replace(".", ""); };
@@ -48,16 +52,18 @@ widget = {
   refreshMinutes: EVERY,
   leftOut: { small: ["refresh"] },
   async load(ctx) {
-    const r = await read(ctx, "get_collection_items", { uri: FAVS[0], page_size: 1 });
+    const r = await read(ctx, "get_collection_items", { uri: FAVS[0], page_size: 3 });
     if (!r) return;
     const results = [r];
+    let played = null;
     if (!ctx.state.byTap) {
-      const rest = await Promise.allSettled([...FAVS.slice(1), ON_REPEAT].map(uri => connector.call("get_collection_items", { uri, page_size: uri === ON_REPEAT ? 5 : 1 })));
+      const rest = await Promise.allSettled([...FAVS.slice(1), ON_REPEAT].map(uri => connector.call("get_collection_items", { uri, page_size: uri === ON_REPEAT ? 5 : 3 })));
       rest.slice(0, -1).forEach(x => { if (x.status === "fulfilled") results.push(x.value); });
       const songs = rest[rest.length - 1];
       if (songs.status === "fulfilled") { try { ctx.state.songs = songsOf(songs.value); } catch (e) {} }
+      try { played = playedOf(await connector.call("search", { prompt: "mijn recent beluisterde podcastafleveringen", language: "nl-NL", limit: 20 })); } catch (e) {}
     }
-    ctx.state.eps = episodesOf(results);
+    ctx.state.eps = episodesOf(results, played);
     ctx.state.at = ctx.now;
   },
   timeline(ctx) { const s = ctx.state; return [s.tapUntil > ctx.now ? { at: s.tapUntil, state: {} } : null, ...midnights(ctx.now)].filter(Boolean); },
@@ -71,7 +77,7 @@ widget = {
       : Button({ action: "refresh" }, Icon("arrow-clockwise", { label: "Vernieuwen", font: 17, color: gray, width: 32, height: 32, frameAlign: "trailing" }));
     const showAge = s.byTap && s.at;
     if (!eps.length) {
-      const [title, note, icon] = failed ? ["Niet geladen", "Later opnieuw", "cloud-slash"] : !s.at ? ["Podcasts", s.byTap ? "Tik op laden" : "Even geduld", "headphones"] : ["Geen podcasts", "Volg er een", "headphones"];
+      const [title, note, icon] = failed ? ["Niet geladen", "Later opnieuw", "cloud-slash"] : !s.at ? ["Podcasts", s.byTap ? "Tik op laden" : "Even geduld", "headphones"] : ["Alles beluisterd", "Wacht op nieuwe", "check-circle"];
       const tall = f === "large" || big;
       return ZStack(base, VStack({ align: "leading", spacing: 4, padding: 20, ...FULL, frameAlign: "bottomLeading" },
         Icon(icon, { font: tall ? 48 : 28, style: "duotone", color: "#FFFFFF", fill: SIGN }), Spacer({ minLength: 0 }), t(title, small ? 17 : 20, "bold", { lineLimit: 2 }), small && s.byTap ? null : second(note, 13, { lineLimit: 2 }), s.byTap ? refresh : null),
