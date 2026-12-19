@@ -1,12 +1,12 @@
 {
- "skill": "48b56b1a.6cbb7385",
+ "skill": "48b56b1a.8e0e78dd",
  "harness": "1.1",
  "name": "Podcasts en repeat",
- "prompt": "Een Spotify-widget: laat zien of er een nieuwe aflevering van mijn favoriete podcasts online staat, en mijn nummers op repeat. Leest uit de connector Spotify.",
+ "prompt": "Een Spotify-widget: laat zien of er een nieuwe aflevering online staat van mijn favoriete podcasts (Pak Schaal, Live Slow Ride Fast, Bas, Chris en Domien, Bas en Frank onderweg naar morgen), en mijn nummers op repeat. Leest uit de connector Spotify.",
  "look": {
   "level": 3,
   "style": "On air sign",
-  "idea": "Welke podcasts hebben een nieuwe aflevering",
+  "idea": "Welke favoriete podcasts hebben een nieuwe aflevering",
   "hero": "Een geel bord met het aantal nieuwe afleveringen, rijen met podcast en titel",
   "archetype": "color-coded list",
   "palette": "diepgroen, witte inkt, geel bord",
@@ -20,12 +20,10 @@
  "connector": {
   "name": "Spotify",
   "tools": [
-   "search",
    "get_collection_items"
   ],
   "reads": [
-   "get_collection_items",
-   "search"
+   "get_collection_items"
   ]
  },
  "updates": [

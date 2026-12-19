@@ -31,8 +31,10 @@ const NEW_DAYS = 7, EVERY = 60, LATE = (EVERY - 1) * 60000;
 const str = v => (typeof v === "string" ? v : "");
 const idOf = (uri, kind) => { const m = /^spotify:(episode|track):([A-Za-z0-9]+)$/.exec(str(uri)); return m && m[1] === kind ? m[2] : null; };
 const listOf = r => { if (r.data === null && !r.text) return []; const d = r.data; if (!d || !Array.isArray(d.entities)) throw new Error("Spotify gaf een andere vorm"); return d.entities; };
-const episodesOf = r => { const seen = new Set(), out = [];
-  for (const e of listOf(r)) { const id = e && idOf(e.uri, "episode"), show = str(e?.parent?.name); if (!id || seen.has(show)) continue; seen.add(show); out.push({ id, title: str(e.name), show, date: str(e.release_date).slice(0, 10) }); }
+// De 4 favoriete podcasts, als Spotify-id's.
+const FAVS = ["spotify:show:3gcDpMbGdnRIJK3t0L0gFN", "spotify:show:0M7Mo3pN1Hcc5ImqHP20H4", "spotify:show:4vA9SJVttYbwhO64kmb89V", "spotify:show:0KDSiH2knmcnEFo2tQZX0M"];
+const episodesOf = results => { const seen = new Set(), out = [];
+  for (const e of results.flatMap(listOf)) { const id = e && idOf(e.uri, "episode"), show = str(e?.parent?.name); if (!id || seen.has(show)) continue; seen.add(show); out.push({ id, title: str(e.name), show, date: str(e.release_date).slice(0, 10) }); }
   return out.sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0)).slice(0, 12); };
 const songsOf = r => listOf(r).map(e => ({ id: idOf(e?.uri, "track"), name: str(e?.name), artist: str(e?.creators?.[0]?.name) })).filter(x => x.id).slice(0, 3);
 const fresh = (ep, ctx) => { const n = daysUntil(ep.date, ctx.now, ctx.timeZone); return n <= 0 && n > -NEW_DAYS; };
@@ -46,10 +48,16 @@ widget = {
   refreshMinutes: EVERY,
   leftOut: { small: ["refresh"] },
   async load(ctx) {
-    const r = await read(ctx, "search", { prompt: "mijn gevolgde podcasts", language: "nl-NL", limit: 12 });
+    const r = await read(ctx, "get_collection_items", { uri: FAVS[0], page_size: 1 });
     if (!r) return;
-    ctx.state.eps = episodesOf(r);
-    if (!ctx.state.byTap) { try { ctx.state.songs = songsOf(await connector.call("get_collection_items", { uri: ON_REPEAT, page_size: 5 })); } catch (e) {} }
+    const results = [r];
+    if (!ctx.state.byTap) {
+      const rest = await Promise.allSettled([...FAVS.slice(1), ON_REPEAT].map(uri => connector.call("get_collection_items", { uri, page_size: uri === ON_REPEAT ? 5 : 1 })));
+      rest.slice(0, -1).forEach(x => { if (x.status === "fulfilled") results.push(x.value); });
+      const songs = rest[rest.length - 1];
+      if (songs.status === "fulfilled") { try { ctx.state.songs = songsOf(songs.value); } catch (e) {} }
+    }
+    ctx.state.eps = episodesOf(results);
     ctx.state.at = ctx.now;
   },
   timeline(ctx) { const s = ctx.state; return [s.tapUntil > ctx.now ? { at: s.tapUntil, state: {} } : null, ...midnights(ctx.now)].filter(Boolean); },
@@ -98,14 +106,18 @@ widget = {
       return ZStack(base, List({ id: "items", spacing: 0, padding: { top: 16, bottom: 20, leading: 20, trailing: 20 } }, head(15), items.map(row)));
     }
     const rowsList = (h, n, pad) => { const rh = Math.floor((h - 32) / n);
-      const row = i => Link(open(i), HStack({ spacing: 10, height: rh, ...LEFT },
-        VStack({ align: "leading", spacing: 4, ...LEFT }, t(one(i), 13, "semibold", LEFT), second(two(i), 13, { lineLimit: rh >= 66 ? 2 : 1, textAlign: "leading", ...LEFT })), meta(i)));
+      // Regel 1: de podcast (of het nummer) over de hele breedte, met het stipje voor nieuw. Regel 2: datum en titel.
+      const mark = i => i.k === "ep" ? Circle({ fill: SIGN, width: 8, height: 8, hidden: !fresh(i, ctx) }) : Icon("music-note", { font: 17, color: SIGN, label: "Op repeat" });
+      const sub = i => i.k === "ep" ? (when(i, ctx) ? when(i, ctx) + " · " : "") + i.title : "Op repeat · " + i.artist;
+      const row = i => Link(open(i), VStack({ align: "leading", spacing: 4, height: rh, ...LEFT },
+        HStack({ spacing: 8, ...LEFT }, t(one(i), 13, "semibold"), mark(i), Spacer({ minLength: 0 })),
+        second(sub(i), 13, { lineLimit: rh >= 66 ? 2 : 1, textAlign: "leading", ...LEFT })));
       return List({ id: "items", spacing: 0, ...pad }, head(big || f === "large" ? 17 : 15), items.map(row)); };
-    if (f === "medium") return ZStack(base, withRefresh(rowsList(H - 36, 2, { padding: { top: 16, bottom: 20, leading: 20, trailing: 16 } }), { top: 16, trailing: 16 }));
+    if (f === "medium") return ZStack(base, withRefresh(rowsList(H - 36, 2, { padding: { top: 16, bottom: 20, leading: 20, trailing: 20 } }), { top: 16, trailing: 16 }));
     const inner = W - 40;
     if (f === "extraWide") { const col = (inner - 32) / 2;
       return ZStack(base, HStack({ spacing: 32, align: "top", padding: { top: 20, bottom: 20, leading: 20, trailing: 20 }, ...FULL },
-        VStack({ align: "leading", spacing: 16, width: col, frameAlign: "topLeading" }, sign(col, 96), repeat()),
+        VStack({ align: "leading", spacing: 16, width: col, frameAlign: "topLeading" }, sign(col, 138), repeat()),
         VStack({ spacing: 0, width: col, maxHeight: "infinity" }, withRefresh(rowsList(H - 40, 5, {}), {})))); }
     const top = f === "large" ? 64 : 76, rest = H - 20 - top - 12 - 20;
     return ZStack(base, VStack({ align: "leading", spacing: 12, padding: 20, ...FULL },
