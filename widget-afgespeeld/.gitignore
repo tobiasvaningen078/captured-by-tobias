@@ -1,0 +1,7 @@
+# Testbestanden van de widgetcontrole, en voorbeeldgegevens uit Spotify (privé)
+replies.json
+*.svg
+index.html
+preview.json
+start.js
+kept/

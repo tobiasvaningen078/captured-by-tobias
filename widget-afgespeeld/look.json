@@ -1,0 +1,8 @@
+{"level": 3, "use": "personal", "core": "new episodes of my favourite podcasts (new mark, show, title, date) and my songs on repeat", "asked": "", "theme": false, "build": "mail",
+ "things": ["vinyl record label", "cassette tape", "radio dial", "equalizer bars", "headphones", "on-air sign"],
+ "ideas": [
+  {"name": "On air sign", "body": "a rounded red on-air sign holds the new-episode count, rows below", "holds": "sign: count of new episodes; rows: show and episode title with a dot when new", "detail": "no artwork, no durations", "own": false, "ground": "#14161C, #E8453C, #F2EEE8, #8A8F9C; light #FAF7F2", "type": "rounded", "rows": "show name small gray over episode title, new dot at the start", "fit": 5, "calm": false},
+  {"name": "Record label", "body": "a round vinyl label in deep green with the newest episode date inside", "holds": "label: days since newest episode; rows: episodes", "detail": "no grooves texture", "own": false, "ground": "#0F2A22, #1DB954, #EAF5EE, dark #0B1F19", "type": "default", "rows": "title over show and date", "fit": 3, "calm": false},
+  {"name": "Equalizer stack", "body": "vertical bars whose heights rank the songs on repeat", "holds": "bars: rank of top 5 songs; rows: podcasts", "detail": "no play counts", "own": false, "ground": "#1B1530, #FF7A59, #F5F0FF", "type": "rounded", "rows": "song over artist", "fit": 2, "calm": false},
+  {"name": "Plain card", "body": "white card, ink text, one green accent for the new dots", "holds": "header count, rows", "detail": "no motif", "own": false, "ground": "#FFFFFF, #1A1A1A, #1E7B34; dark #111111", "type": "default", "rows": "show over title", "fit": 4, "calm": true}
+ ]}

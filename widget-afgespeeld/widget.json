@@ -1,0 +1,43 @@
+{
+ "skill": "48b56b1a.6cbb7385",
+ "harness": "1.1",
+ "name": "Podcasts en repeat",
+ "prompt": "Een Spotify-widget: laat zien of er een nieuwe aflevering van mijn favoriete podcasts online staat, en mijn nummers op repeat. Leest uit de connector Spotify.",
+ "look": {
+  "level": 3,
+  "style": "On air sign",
+  "idea": "Welke podcasts hebben een nieuwe aflevering",
+  "hero": "Een geel bord met het aantal nieuwe afleveringen, rijen met podcast en titel",
+  "archetype": "color-coded list",
+  "palette": "diepgroen, witte inkt, geel bord",
+  "type": "rounded, titel 17, rijen 13 over 13"
+ },
+ "hosts": [
+  "open.spotify.com"
+ ],
+ "location": false,
+ "settings": [],
+ "connector": {
+  "name": "Spotify",
+  "tools": [
+   "search",
+   "get_collection_items"
+  ],
+  "reads": [
+   "get_collection_items",
+   "search"
+  ]
+ },
+ "updates": [
+  {
+   "kind": "poll",
+   "origin": "inferred",
+   "minutes": 60
+  },
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": 1440
+  }
+ ]
+}
