@@ -1,25 +1,53 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="nl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#0b231c">
-  <title>Kerstquiz – Meedoen</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..700;1,6..96,400..600&family=Jost:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/style.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1c1b19">
+  <title>Projecten van Tobias</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; min-height: 100dvh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #1c1b19; color: #f2eee8;
+      padding: max(32px, env(safe-area-inset-top)) 20px max(32px, env(safe-area-inset-bottom));
+      -webkit-tap-highlight-color: transparent;
+    }
+    main { max-width: 520px; margin: 0 auto; }
+    h1 { font-size: 28px; margin: 8px 0 4px; }
+    p.sub { margin: 0 0 28px; color: #f2eee8a6; font-size: 15px; }
+    a.card {
+      display: flex; align-items: center; gap: 16px;
+      padding: 18px; margin-bottom: 12px; border-radius: 16px;
+      background: #2a2825; color: inherit; text-decoration: none;
+      transition: transform 120ms ease-out, background 120ms ease-out;
+    }
+    @media (hover: hover) { a.card:hover { background: #33302c; } }
+    a.card:active { transform: scale(0.98); }
+    .icon { width: 52px; height: 52px; border-radius: 12px; flex: none; }
+    .name { font-weight: 600; font-size: 17px; }
+    .what { color: #f2eee8a6; font-size: 14px; margin-top: 3px; line-height: 1.35; }
+    .arrow { margin-left: auto; color: #f2eee866; font-size: 20px; }
+  </style>
 </head>
 <body>
-  <canvas id="snow"></canvas>
-  <canvas id="confetti"></canvas>
-  <main class="app player" id="app">
-    <div id="lights"></div>
-    <div class="brand" id="brand"><span class="title">Kerstquiz</span></div>
-    <div class="screen" id="screen">
-      <p class="center muted">Laden…</p>
-    </div>
+  <main>
+    <h1>Mijn projecten</h1>
+    <p class="sub">Alles wat ik bouw, elk project in een eigen map.</p>
+
+    <a class="card" href="logboek/">
+      <img class="icon" src="logboek/icon-180.png" alt="">
+      <div><div class="name">Mijn Logboek</div><div class="what">Stemming, slaap, eten en bewegen bijhouden</div></div>
+      <span class="arrow" aria-hidden="true">›</span>
+    </a>
+
+    <a class="card" href="wrapped/">
+      <img class="icon" src="wrapped/icon-180.png" alt="">
+      <div><div class="name">Afgespeeld</div><div class="what">Mijn eigen muziekoverzicht van alle jaren uit Spotify</div></div>
+      <span class="arrow" aria-hidden="true">›</span>
+    </a>
   </main>
-  <script type="module" src="js/player.js"></script>
 </body>
 </html>

@@ -14,6 +14,12 @@ Ik ben Tobias. Ik bouw voor de lol websites, apps en handige gadgets, en wil ook
 - Als iets een account, betaling of API-sleutel nodig heeft, vertel me dat vooraf en leg uit waar ik die vind.
 - Zorg dat dit CLAUDE.md-bestand altijd in het project blijft staan. Als je voor mij een nieuw project of nieuwe repository aanmaakt, kopieer dit bestand er dan meteen in.
 
+# Indeling van de repository
+- Elk project heeft een eigen map in de hoofdmap, bijvoorbeeld `logboek/`, `wrapped/` (Afgespeeld) en `widget-podcasts/`. Zet nooit projectbestanden los in de hoofdmap.
+- Een nieuw project krijgt meteen een eigen map met een duidelijke naam in kleine letters, met een eigen `README.md` die kort uitlegt wat het is.
+- In de hoofdmap staan alleen `index.html` (de overzichtspagina met links naar de projecten), `README.md` (het overzicht van alle mappen), dit `CLAUDE.md` en instellingen. Voeg een nieuw project dat in de browser draait toe aan `index.html`, en elk nieuw project aan de lijst in `README.md`.
+- Verander de naam van een bestaande map niet: dan verandert de link, en werkt de app op het beginscherm niet meer.
+
 # Live zetten
 - De website (GitHub Pages) draait vanaf de hoofdtak `claude/dreamy-fermat-9vj5e4`. Ik heb toestemming gegeven om wijzigingen, na testen, direct op die hoofdtak te zetten, zodat ze automatisch live gaan en ik niets hoef te mergen.
 
