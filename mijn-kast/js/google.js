@@ -2,6 +2,7 @@
 // De sleutel staat alleen in de opslag van dit toestel. Hij zit niet in de back-up en niet in de code.
 import * as db from './db.js';
 import { AiFout } from './ai.js';
+import { trekAf, isOp } from './tegoed.js';
 
 const MODEL = 'gemini-nano-banana-2.1', ADRES = 'https://generativelanguage.googleapis.com/v1beta/models/' + MODEL;
 const PRIJS = { in: 1.5, denk: 7.5, beeld: 30 }; // dollar per miljoen tekens (tokens)
@@ -34,6 +35,7 @@ async function haal(url, sleutel, body, stop) {
       : r.status === 403 || r.status === 404 ? 'Deze sleutel mag deze fotobewerking niet gebruiken. Maak een nieuwe sleutel in Google AI Studio.'
       : r.status >= 500 ? 'Google is nu te druk of heeft een storing. Probeer het later nog eens.' : 'Dat lukte niet. Probeer het nog eens.');
   fout.druk = r.status === 503;
+  if (/tegoed bij Google is op/.test(fout.message)) await isOp();
   throw fout;
 }
 
@@ -55,8 +57,9 @@ async function telMee(u) {
   if (!u) return;
   const beeld = (u.candidatesTokensDetails || []).filter(x => x.modality === 'IMAGE').reduce((s, x) => s + (x.tokenCount || 0), 0);
   const tekst = Math.max(0, (u.candidatesTokenCount || 0) - beeld) + (u.thoughtsTokenCount || 0);
-  const v = await verbruik();
-  await db.zetMeta('googleVerbruik', { ...v, kosten: v.kosten + ((u.promptTokenCount || 0) * PRIJS.in + tekst * PRIJS.denk + beeld * PRIJS.beeld) / 1e6, aantal: v.aantal + 1 });
+  const v = await verbruik(), kosten = ((u.promptTokenCount || 0) * PRIJS.in + tekst * PRIJS.denk + beeld * PRIJS.beeld) / 1e6;
+  await db.zetMeta('googleVerbruik', { ...v, kosten: v.kosten + kosten, aantal: v.aantal + 1 });
+  await trekAf(kosten);
 }
 
 /** Stuurt één foto (base64-JPEG) met een opdracht en geeft de nieuwe foto terug als { buf, type }. */

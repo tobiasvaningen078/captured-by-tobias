@@ -2,6 +2,7 @@
 import { AiFout } from './ai.js';
 import { leesSleutel, zetSleutel, wisSleutel, verbruik, bewerk } from './google.js';
 import { voorAi, knipUit, stopKnipper, alsBlob, gemKleur } from './foto.js';
+import { leesTegoed, tegoedTekst, openTegoed } from './tegoed.js';
 import { openKnippen } from './knippen.js';
 import { sub, pasvorm, heeftPasvorm } from './data.js';
 import { esc, $, venster, vraag, toast } from './ui.js';
@@ -42,10 +43,12 @@ export async function openNetter(v, bron) {
     d.classList.add('netter');
     let nieuwUrl;
     async function teken() {
+      const saldo = await leesTegoed();
       if (!sleutel || instel) {
         const g = await verbruik();
         el.innerHTML = `<p>Google maakt van je foto een gladde, rechte webshopfoto. Daarna vergelijk je en kies je zelf. Je eigen foto blijft altijd bewaard.</p>
           ${sleutel ? `<h3>Verbruik deze maand</h3><p>${g.aantal ? `${g.aantal === 1 ? '1 poging' : `${g.aantal} pogingen`}, ongeveer $ ${g.kosten.toFixed(2).replace('.', ',')}.` : 'Nog niets gebruikt.'} Dit is een schatting van dit toestel. Het echte bedrag staat in Google AI Studio.</p>
+            <h3>Tegoed</h3><p>${saldo ? tegoedTekst(saldo) : 'Vul in hoeveel tegoed je hebt, dan krijg je een melding als het bijna op is.'}</p><button type="button" class="knop" data-n="saldo">${saldo ? 'Werk mijn tegoed bij' : 'Vul mijn tegoed in'}</button>
             <h3>Je sleutel</h3><p>Er is een sleutel ingesteld die eindigt op ${esc(sleutel.slice(-4))}.</p><button type="button" class="knop" data-n="wis">Verwijder de sleutel van dit toestel</button><h3>Andere sleutel gebruiken</h3>`
             : `<h3>Koppel je Google-sleutel</h3><p>Elke poging kost ${KOSTEN}, vanaf je eigen tegoed bij Google.</p>`}${UITLEG}${PRIVACY}${instel ? '<button type="button" class="tekst" data-n="terug">Terug naar de foto</button>' : ''}`;
         return;
@@ -58,8 +61,9 @@ export async function openNetter(v, bron) {
         ${nieuw && !bezig ? `<p class="let">${verschil ? `<b>Let op: de nette foto is ${verschil} dan je eigen foto.</b> ` : ''}Vergelijk ook het logo, de print, de knopen en de vorm. AI kan details veranderen.</p>
           <div class="knoppen"><button type="button" class="knop vol" data-n="neem">Gebruik de nette foto</button><button type="button" class="knop" data-sluit>Houd mijn eigen foto</button></div>` : ''}
         ${bezig ? '' : `<label>${nieuw ? 'Klopt er iets niet? Schrijf wat er anders moet' : 'Waar moet hij op letten?'} <span class="zacht">niet verplicht</span><textarea name="tip" rows="2" maxlength="300" placeholder="Bijvoorbeeld: de broek is grijsblauw en heeft wijde pijpen">${esc(tip)}</textarea></label>
-          <div class="knoppen"><button type="button" class="knop ${nieuw || rauw ? '' : 'vol'}" data-n="maak">${nieuw || rauw ? 'Probeer opnieuw' : 'Maak netter'}</button></div><p class="hint kosten">Kost ${KOSTEN}${nieuw || rauw ? ' per poging' : ''}.</p>${PRIVACY}
-          <button type="button" class="tekst" data-n="instel">Sleutel en verbruik</button>`}`;
+          <div class="knoppen"><button type="button" class="knop ${nieuw || rauw ? '' : 'vol'}" data-n="maak">${nieuw || rauw ? 'Probeer opnieuw' : 'Maak netter'}</button></div><p class="hint kosten">Kost ${KOSTEN}${nieuw || rauw ? ' per poging' : ''}.${saldo && !saldo.laag ? ' ' + tegoedTekst(saldo) : ''}</p>
+          ${saldo?.laag ? `<p class="let saldo">${tegoedTekst(saldo)}</p>` : ''}${saldo?.laag || !saldo ? `<button type="button" class="tekst" data-n="saldo">${saldo ? 'Werk mijn tegoed bij' : 'Waarschuw me als mijn tegoed bijna op is'}</button>` : ''}${PRIVACY}
+          <button type="button" class="tekst" data-n="instel">Sleutel en tegoed</button>`}`;
     }
     async function neem(r) {
       nieuw = r; nieuwUrl = url(r.cut); rauw = null;
@@ -92,6 +96,7 @@ export async function openNetter(v, bron) {
     el.addEventListener('click', async e => {
       const n = e.target.closest('[data-n]')?.dataset.n;
       if (n === 'maak') return maak();
+      if (n === 'saldo' && await openTegoed()) await teken();
       if (n === 'instel' || n === 'terug') { instel = n === 'instel'; await teken(); el.scrollTop = 0; }
       if (n === 'wis' && await vraag('Sleutel verwijderen?', 'Maak netter werkt dan niet meer op dit toestel. Je foto\'s blijven staan.', 'Verwijder', { gevaar: true })) { await wisSleutel(); sleutel = ''; instel = false; await teken(); el.scrollTop = 0; }
       if (n === 'neem') { uit = { net: nieuw.cut, thumb: nieuw.thumb, verh: nieuw.verh }; d.sluit(); }

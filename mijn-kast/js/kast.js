@@ -5,6 +5,7 @@ import { staat, klaar, wachtend, inTeVullen, eigen, herlaad, laadFotos, vergeetF
 import { rij, voegToe, start } from './wachtrij.js';
 import { maakBackup, slaOp, openBackup, zetTerug, herinner } from './backup.js';
 import { laadVoorbeelden, wisVoorbeelden } from './voorbeelden.js';
+import { leesTegoed, tegoedTekst, openTegoed } from './tegoed.js';
 import { openFormulier } from './formulier.js';
 import { esc, $, chips, venster, vraag, toast, icoon } from './ui.js';
 
@@ -46,7 +47,7 @@ export async function begin(sectie) {
 export async function teken() { await tekenMeldingen(); tekenStukken(); }
 
 async function tekenMeldingen() {
-  const m = [], w = wachtend().length, i = inTeVullen(), h = await herinner();
+  const m = [], w = wachtend().length, i = inTeVullen(), h = await herinner(), g = await leesTegoed();
   if (tip) m.push(`<div class="melding"><p><b>Zet Mijn Kast eerst op je beginscherm.</b> Tik in Safari op Delen en kies "Zet op beginscherm". Doe dit voordat je kleding toevoegt: de app op je beginscherm heeft een eigen opslag.</p><button type="button" class="tekst" data-doe="tipweg">Begrepen</button></div>`);
   if (rij.invoer) m.push(balk(`Foto ${rij.invoer.n} van ${rij.invoer.totaal} opslaan`, rij.invoer.n / rij.invoer.totaal, 'Laat de app nog even open.'));
   else if (rij.bezig) m.push(balk(`Foto ${rij.klaar + 1} van ${rij.totaal} uitknippen`, rij.klaar / rij.totaal, 'Je kunt intussen al gegevens invullen.'));
@@ -54,6 +55,7 @@ async function tekenMeldingen() {
   if (i.length) m.push(`<div class="melding accent"><p><b>${i.length === 1 ? '1 kledingstuk is klaar om in te vullen.' : `${i.length} kledingstukken zijn klaar om in te vullen.`}</b>${i.some(kapot) ? ' Bij een deel is het uitknippen niet gelukt. Die kun je zelf uitknippen.' : ''}</p>
     <div class="wachtrij">${i.slice(0, 12).map(x => `<button type="button" data-doe="invul" data-id="${x.id}" aria-label="Vul in"><img data-id="${x.id}" data-soort="thumb" alt=""></button>`).join('')}</div>
     <button type="button" class="knop vol" data-doe="reeks">Vul gegevens in</button></div>`);
+  if (g?.laag && !(await db.leesMeta('tegoedGezien') === (g.op ? 'op' : 'laag'))) m.push(`<div class="melding"><p><b>${tegoedTekst(g)}</b> Koop bij in Google AI Studio als je Maak netter wilt blijven gebruiken.</p><div class="rijtje"><button type="button" class="tekst" data-doe="saldo">Ik heb bijgekocht</button><button type="button" class="tekst" data-doe="saldoweg">Begrepen</button></div></div>`);
   if (h) m.push(`<div class="melding"><p><b>Tijd voor een back-up.</b> ${h.laatste ? `De laatste was op ${datum(h.laatste)}.` : 'Je hebt er nog geen gemaakt.'} Zonder back-up ben je alles kwijt als je de app verwijdert of je iPhone stukgaat.</p><div class="rijtje"><button type="button" class="tekst" data-doe="beheer">Maak back-up</button><button type="button" class="tekst" data-doe="later">Herinner me over een week</button></div></div>`);
   if (staat.items.some(x => x.voorbeeld)) m.push(`<div class="melding"><p>Je kast is gevuld met getekende voorbeeldkleding, zodat je alles kunt proberen.</p><button type="button" class="tekst" data-doe="wisvb">Verwijder alle voorbeelden</button></div>`);
   $('.meldingen', el).innerHTML = m.join('');
@@ -94,6 +96,8 @@ async function klik(e) {
     case 'filter': return openFilter();
     case 'beheer': return openBeheer();
     case 'tipweg': tip = false; await db.zetMeta('tipGezien', true); return tekenMeldingen();
+    case 'saldo': if (await openTegoed()) await tekenMeldingen(); return;
+    case 'saldoweg': { const g = await leesTegoed(); await db.zetMeta('tegoedGezien', g?.op ? 'op' : 'laag'); return tekenMeldingen(); }
     case 'later': await db.zetMeta('backupLater', Date.now() + 7 * 864e5); return tekenMeldingen();
     case 'wisvb': return wisVb();
   }

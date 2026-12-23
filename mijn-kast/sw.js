@@ -2,7 +2,7 @@
 // De grote bestanden voor het uitknippen en de stylist veranderen niet en komen meteen uit de opslag.
 const CACHE = 'mijn-kast-v1';
 const SCHIL = ['./', 'app.css', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'fonts/archivo.woff2',
-  ...['ai', 'app', 'backup', 'collage', 'data', 'db', 'formulier', 'foto', 'google', 'kast', 'kenner', 'knip-worker', 'knippen', 'netter', 'outfits', 'rand', 'regels', 'store', 'stylist', 'ui', 'voorbeelden', 'wachtrij', 'weer'].map(n => `js/${n}.js`)];
+  ...['ai', 'app', 'backup', 'collage', 'data', 'db', 'formulier', 'foto', 'google', 'kast', 'kenner', 'knip-worker', 'knippen', 'netter', 'outfits', 'rand', 'regels', 'store', 'stylist', 'tegoed', 'ui', 'voorbeelden', 'wachtrij', 'weer'].map(n => `js/${n}.js`)];
 const GROOT = ['vendor/ort.wasm.min.js', 'vendor/ort-wasm-simd.wasm', 'vendor/u2netp.onnx', 'vendor/anthropic-1.25.0.mjs'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE)
