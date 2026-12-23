@@ -1,9 +1,10 @@
 // Het scherm waarop je de gegevens van een kledingstuk invult of bewerkt.
-import { CATEGORIEEN, KLEUREN, PATRONEN, MATERIALEN, SEIZOENEN, WARMTES, GELEGENHEDEN, categorie, voorinvulling } from './data.js';
+import { CATEGORIEEN, KLEUREN, PATRONEN, MATERIALEN, SEIZOENEN, WARMTES, GELEGENHEDEN, PASVORMEN, heeftPasvorm, materiaalBij, categorie, voorinvulling } from './data.js';
 import * as db from './db.js';
 import { knipUit, stopKnipper, maakThumb, draai, alsBlob } from './foto.js';
 import { herlaad, inTeVullen, vergeetFoto, staat } from './store.js';
 import { rij } from './wachtrij.js';
+import { openKnippen } from './knippen.js';
 import { esc, $, chips, venster, vraag, toast } from './ui.js';
 
 const mat = MATERIALEN.map(m => ({ id: m, naam: m }));
@@ -13,14 +14,15 @@ export async function openFormulier(id, { reeks = false } = {}) {
   if (!bron) return;
   const nieuw = bron.status !== 'klaar';
   const v = { // het concept: pas bij Bewaar wordt er iets opgeslagen
-    cat: bron.cat, sub: bron.sub, kleuren: [...(bron.kleuren || bron.voorstel || [])], patroon: bron.patroon || 'effen',
+    cat: bron.cat, sub: bron.sub, kleuren: [...(bron.kleuren || bron.voorstel || [])], patroon: bron.patroon || 'effen', pasvorm: bron.pasvorm || 'normaal',
     materiaal: bron.materiaal || '', seizoenen: [...(bron.seizoenen || [])], warmte: bron.warmte || 0, gelegenheden: [...(bron.gelegenheden || [])],
     merk: bron.merk || '', maat: bron.maat || '', notitie: bron.notitie || '', regen: !!bron.regen, beeld: bron.beeld, verh: bron.verh,
   };
   const zelf = new Set(nieuw ? [] : ['warmte', 'gelegenheden', 'seizoenen', 'regen']); // hier heb je zelf voor gekozen
+  if (bron.materiaal) zelf.add('materiaal');
   const fotos = {}; // gewijzigde foto's
   let mislukt = bron.knip === 'mislukt', bezig = false, meer = !nieuw, dirty = false, url;
-  const lees = async soort => fotos[soort] || await db.leesFoto(id + '/' + soort);
+  const lees = async soort => soort in fotos ? fotos[soort] : await db.leesFoto(id + '/' + soort);
 
   const d = venster('<div class="form"></div>', { soort: 'vol', titel: nieuw ? 'Vul de gegevens in' : 'Kledingstuk', dicht: () => { url && URL.revokeObjectURL(url); } });
   const el = $('.form', d);
@@ -32,9 +34,10 @@ export async function openFormulier(id, { reeks = false } = {}) {
     const kort = KLEUREN.find(k => k.id === v.kleuren[0])?.naam;
     el.innerHTML = `
       <div class="fotovak"><img alt="Foto van het kledingstuk" ${url ? `src="${url}"` : ''} class="${v.beeld === 'cut' ? 'vrij' : ''}">${bezig ? `<p class="bezig">${bezig}</p>` : ''}</div>
-      ${mislukt && v.beeld === 'orig' ? '<p class="let">Het uitknippen is bij deze foto niet gelukt. Je kunt de originele foto gewoon gebruiken. Een foto op een egale ondergrond met wat contrast werkt meestal beter.</p>' : ''}
+      ${mislukt && v.beeld === 'orig' ? '<p class="let">Het uitknippen is bij deze foto niet gelukt. Knip hem zelf uit, of gebruik de originele foto.</p><button type="button" class="knop zelfknip" data-doe="zelf">Knip zelf uit</button>' : ''}
       ${bron.voorbeeld ? '<p class="let">Dit is een getekend voorbeeld, geen echt kledingstuk.</p>' : ''}
       <div class="fotoknoppen">
+        ${bron.voorbeeld || (mislukt && v.beeld === 'orig') ? '' : `<button type="button" class="tekst" data-doe="zelf">${cutEr ? 'Knip zelf bij' : 'Knip zelf uit'}</button>`}
         <button type="button" class="tekst" data-doe="draai">Kwartslag draaien</button>
         ${bron.voorbeeld ? '' : v.beeld === 'cut' ? '<button type="button" class="tekst" data-doe="orig">Gebruik originele foto</button>'
           : cutEr ? '<button type="button" class="tekst" data-doe="cut">Gebruik uitgeknipte foto</button>'
@@ -45,6 +48,7 @@ export async function openFormulier(id, { reeks = false } = {}) {
       ${v.sub ? `
       <fieldset><legend>Kleur</legend><p class="hint">${v.kleuren.length ? `Hoofdkleur: ${kort}${v.kleuren[1] ? `, ook: ${KLEUREN.find(k => k.id === v.kleuren[1])?.naam}` : ''}. ${nieuw && bron.voorstel?.length ? 'Voorgesteld op basis van de foto.' : 'Tik een kleur aan of uit, maximaal twee.'}` : 'Kies eerst de hoofdkleur, daarna eventueel een tweede.'}</p>
         <div class="kleuren">${KLEUREN.map(k => { const n = v.kleuren.indexOf(k.id); return `<button type="button" class="kleur" data-kies="kleur" data-w="${k.id}" aria-pressed="${n >= 0}"><i style="background:${k.hex}" class="${n === 0 ? 'een' : n === 1 ? 'twee' : ''}"></i>${k.naam}</button>`; }).join('')}</div></fieldset>
+      ${heeftPasvorm(v.cat) ? `<fieldset><legend>Hoe valt het?</legend>${chips('pasvorm', PASVORMEN, v.pasvorm)}</fieldset>` : ''}
       <fieldset><legend>Patroon</legend>${chips('patroon', PATRONEN, v.patroon)}</fieldset>
       <fieldset><legend>Hoe warm is het?</legend>${chips('warmte', WARMTES, v.warmte)}</fieldset>
       <fieldset><legend>Waarvoor draag je het?</legend>${chips('gelegenheden', GELEGENHEDEN, v.gelegenheden, { meer: true })}</fieldset>
@@ -72,14 +76,20 @@ export async function openFormulier(id, { reeks = false } = {}) {
     try {
       if (actie === 'draai') {
         bezig = 'Draaien'; teken();
-        for (const s of ['orig', 'cut']) { const f = await lees(s); if (f) fotos[s] = await draai(f); }
+        for (const s of ['orig', 'cut', 'masker']) { const f = await lees(s); if (f) fotos[s] = await draai(f); }
       } else if (actie === 'knip') {
         if (rij.bezig) return toast('Wacht even, er worden nog andere foto\'s uitgeknipt.');
         bezig = 'Uitknippen'; teken();
         const r = await knipUit(await lees('orig')); stopKnipper();
         if (r.mislukt) { mislukt = true; toast('Het uitknippen lukt niet bij deze foto.'); return; }
-        fotos.cut = r.cut; cutEr = true; mislukt = false; v.beeld = 'cut';
+        fotos.cut = r.cut; fotos.masker = null; cutEr = true; mislukt = false; v.beeld = 'cut';
         if (!v.kleuren.length) v.kleuren = r.kleuren;
+      } else if (actie === 'zelf') {
+        const r = await openKnippen(await lees('orig'), await lees('masker'));
+        if (!r) return;
+        fotos.cut = r.cut; fotos.masker = r.masker; cutEr = true; mislukt = false; v.beeld = 'cut';
+        // Een beter uitgeknipte foto geeft ook een beter kleurvoorstel, tenzij je zelf al koos.
+        if (nieuw && !zelf.has('kleur') && r.kleuren.length) v.kleuren = r.kleuren;
       } else v.beeld = actie;
       const t = await maakThumb(await lees(v.beeld));
       fotos.thumb = t.thumb; v.verh = t.verh; dirty = true;
@@ -94,7 +104,7 @@ export async function openFormulier(id, { reeks = false } = {}) {
     knop.disabled = true;
     try {
       if (v.beeld === 'orig' && !fotos.thumb && !bron.cat) { const t = await maakThumb(await lees('orig')); v.verh = t.verh; }
-      await db.wijzig(id, { ...v, merk: v.merk.trim(), maat: v.maat.trim(), notitie: v.notitie.trim(), status: 'klaar', knip: mislukt ? 'mislukt' : 'ok' }, fotos);
+      await db.wijzig(id, { ...v, pasvorm: heeftPasvorm(v.cat) ? v.pasvorm : '', merk: v.merk.trim(), maat: v.maat.trim(), notitie: v.notitie.trim(), status: 'klaar', knip: mislukt ? 'mislukt' : 'ok' }, fotos);
       vergeetFoto(id); await herlaad(); dirty = false; d.sluit();
       const volgende = reeks && inTeVullen()[0];
       if (volgende) openFormulier(volgende.id, { reeks }); else toast('Bewaard in je kast.');
@@ -122,11 +132,12 @@ export async function openFormulier(id, { reeks = false } = {}) {
     else if (kies === 'sub') {
       v.sub = w;
       for (const [veld, waarde] of Object.entries(voorinvulling(v.cat, w))) if (!zelf.has(veld)) v[veld] = waarde;
-    } else if (kies === 'kleur') v.kleuren = v.kleuren.includes(w) ? v.kleuren.filter(x => x !== w) : v.kleuren.length > 1 ? [v.kleuren[0], w] : [...v.kleuren, w];
+      if (!zelf.has('materiaal')) v.materiaal = materiaalBij(v.cat, w);
+    } else if (kies === 'kleur') { zelf.add('kleur'); v.kleuren = v.kleuren.includes(w) ? v.kleuren.filter(x => x !== w) : v.kleuren.length > 1 ? [v.kleuren[0], w] : [...v.kleuren, w]; }
     else if (kies === 'gelegenheden' || kies === 'seizoenen') { v[kies] = wissel(v[kies]); zelf.add(kies); }
     else if (kies === 'warmte') { v.warmte = +w; zelf.add('warmte'); }
     else if (kies === 'regen') { v.regen = w === 'ja'; zelf.add('regen'); }
-    else if (kies === 'materiaal') v.materiaal = v.materiaal === w ? '' : w;
+    else if (kies === 'materiaal') { v.materiaal = v.materiaal === w ? '' : w; zelf.add('materiaal'); }
     else v[kies] = w;
     const inh = $('.inhoud', d), y = inh.scrollTop;
     teken(); inh.scrollTop = y;

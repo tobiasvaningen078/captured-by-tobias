@@ -5,6 +5,7 @@ import { eigen } from './store.js';
 const tabel = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
 function crc(u8) { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = tabel[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
 const tekst = new TextEncoder();
+const SOORTEN = ['orig', 'cut', 'thumb', 'masker'];
 
 function kopje(sig, velden) {
   const b = new DataView(new ArrayBuffer(4 + velden.reduce((s, [g]) => s + g, 0))); let p = 4;
@@ -28,7 +29,7 @@ export async function maakBackup(voortgang) {
   erbij('kast.json', tekst.encode(JSON.stringify(inhoud, null, 1)));
   for (const [k, i] of items.entries()) {
     voortgang?.(k + 1, items.length);
-    for (const soort of ['orig', 'cut', 'thumb']) {
+    for (const soort of SOORTEN) {
       const f = await db.leesFoto(i.id + '/' + soort);
       if (f) erbij(`fotos/${i.id}-${soort}.${f.type === 'image/png' ? 'png' : 'jpg'}`, new Uint8Array(f.buf));
     }
@@ -82,7 +83,7 @@ export async function zetTerug({ file, op, items, gemaakt }, voortgang) {
     voortgang?.(k + 1, items.length);
     try {
       const fotos = {};
-      for (const soort of ['orig', 'cut', 'thumb']) for (const [ext, type] of [['jpg', 'image/jpeg'], ['png', 'image/png']]) {
+      for (const soort of SOORTEN) for (const [ext, type] of [['jpg', 'image/jpeg'], ['png', 'image/png']]) {
         const x = op.get(`fotos/${i.id}-${soort}.${ext}`);
         if (x) fotos[soort] = { buf: await lees(file, x), type };
       }

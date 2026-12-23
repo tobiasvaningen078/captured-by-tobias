@@ -1,14 +1,16 @@
 /* Knipt een kledingstuk uit, op het toestel zelf. Draait apart van het scherm,
    zodat de app blijft reageren en het geheugen daarna helemaal vrijkomt. */
 /* global ort */
-importScripts('../vendor/ort.wasm.min.js');
-ort.env.wasm.numThreads = 1;
-ort.env.wasm.wasmPaths = new URL('../vendor/', self.location.href).href;
 
 const N = 320;
 let sessie;
 function laad() {
   if (!sessie) sessie = (async () => {
+    if (!self.ort) {
+      try { importScripts('../vendor/ort.wasm.min.js'); } catch { throw new Error('NET'); }
+      ort.env.wasm.numThreads = 1;
+      ort.env.wasm.wasmPaths = new URL('../vendor/', self.location.href).href;
+    }
     const r = await fetch('../vendor/u2netp.onnx').catch(() => null);
     if (!r || !r.ok) throw new Error('NET');
     return ort.InferenceSession.create(await r.arrayBuffer(), { executionProviders: ['wasm'], enableCpuMemArena: false, enableMemPattern: false });
@@ -17,17 +19,19 @@ function laad() {
 }
 
 self.onmessage = async e => {
-  const { nr, px, b, h, kleuren } = e.data;
+  const { nr, doel, px, a, b, h, kleuren } = e.data;
   try {
-    const s = await laad();
-    const uit = await knip(s, new Uint8ClampedArray(px), b, h, kleuren);
-    self.postMessage({ nr, ...uit }, uit.px ? [uit.px] : []);
+    const beeld = new Uint8ClampedArray(px);
+    // Bij 'afwerken' heb je zelf geknipt: dan is het model niet nodig.
+    const m = doel === 'afwerken' ? { a: Float32Array.from(new Uint8ClampedArray(a), v => v / 255) } : await masker(await laad(), beeld, b, h);
+    const uit = m.mislukt ? m : doel === 'masker' ? { a: Uint8ClampedArray.from(m.a, v => v * 255).buffer } : afwerken(beeld, m.a, b, h, kleuren);
+    self.postMessage({ nr, ...uit }, [uit.px, uit.a].filter(Boolean));
   } catch (err) {
     self.postMessage({ nr, fout: String(err && err.message || err) });
   }
 };
 
-async function knip(s, px, b, h, palet) {
+async function masker(s, px, b, h) {
   // 1. Verkleinen naar 320 x 320 (gemiddelde per vak) en het model laten kijken.
   const klein = vak(px, b, h);
   let max = 1;
@@ -52,8 +56,10 @@ async function knip(s, px, b, h, palet) {
   if (twijfel / binnen > 0.6) return { mislukt: 'te onzeker' };
 
   // 3. Rand verfijnen met de echte foto, zodat mouwen en veters scherp blijven.
-  const a = verfijn(ruw, px, b, h);
+  return { a: verfijn(ruw, px, b, h) };
+}
 
+function afwerken(px, a, b, h, palet) {
   // 4. Belichting: is de hele foto te donker, dan alles evenveel lichter. Rood, groen en blauw
   //    krijgen dezelfde factor, daardoor verandert de kleur zelf niet.
   const hist = new Uint32Array(256);

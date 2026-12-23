@@ -23,7 +23,14 @@ export const PATRONEN = [
   { id: 'motief', naam: 'Motief', de: 'Het motief' },
 ];
 
-export const MATERIALEN = ['Katoen', 'Denim', 'Wol', 'Linnen', 'Leer', 'Suède', 'Canvas', 'Fleece', 'Synthetisch', 'Anders'];
+// Hoe een kledingstuk valt. bijv: de vorm in een zin ("de ruime jeans").
+export const PASVORMEN = [
+  { id: 'strak', naam: 'Strak', bijv: 'strakke' }, { id: 'normaal', naam: 'Normaal', bijv: '' },
+  { id: 'ruim', naam: 'Ruim', bijv: 'ruime' }, { id: 'baggy', naam: 'Baggy', bijv: 'baggy' },
+];
+export const heeftPasvorm = cat => ['boven', 'trui', 'broek', 'jas'].includes(cat);
+
+export const MATERIALEN = ['Katoen', 'Denim', 'Corduroy', 'Wol', 'Linnen', 'Leer', 'Suède', 'Canvas', 'Fleece', 'Synthetisch', 'Anders'];
 
 // bijv: de vorm in een zin ("het witte overhemd"). neutraal: past bij bijna alles.
 export const KLEUREN = [
@@ -76,6 +83,7 @@ export const CATEGORIEEN = [
   { id: 'broek', naam: 'Broeken', een: 'broek', subs: [
     s('jeans', 'Jeans', 'de', 2, 2, alles),
     s('chino', 'Chino', 'de', 2, 3, alles),
+    s('cord', 'Corduroybroek', 'de', 2, 3, alles, { mat: 'Corduroy' }),
     s('pantalon', 'Pantalon', 'de', 2, 5, ['werk', 'eten', 'feest']),
     s('cargo', 'Cargobroek', 'de', 2, 2, dagelijks),
     s('jogging', 'Joggingbroek', 'de', 2, 1, ['vrij']),
@@ -115,12 +123,14 @@ export const CATEGORIEEN = [
 ];
 
 const kaart = lijst => new Map(lijst.map(x => [x.id, x]));
-const kl = kaart(KLEUREN), ca = kaart(CATEGORIEEN), ge = kaart(GELEGENHEDEN), pa = kaart(PATRONEN);
+const kl = kaart(KLEUREN), ca = kaart(CATEGORIEEN), ge = kaart(GELEGENHEDEN), pa = kaart(PATRONEN), pv = kaart(PASVORMEN);
 const su = new Map(CATEGORIEEN.flatMap(c => c.subs.map(x => [c.id + '/' + x.id, x])));
 export const kleur = id => kl.get(id);
 export const categorie = id => ca.get(id);
 export const gelegenheid = id => ge.get(id);
 export const patroon = id => pa.get(id);
+export const pasvorm = item => pv.get(item.pasvorm || 'normaal');
+export const materiaalBij = (cat, subId) => su.get(cat + '/' + subId)?.mat || '';
 export const sub = item => su.get(item.cat + '/' + item.sub);
 
 export function seizoenenBijWarmte(cat, w) {

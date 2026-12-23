@@ -47,25 +47,67 @@ export async function maakOrigineel(file) {
 }
 
 let worker, nr = 0;
-export function stopKnipper() { worker?.terminate(); worker = null; }
+const open = new Map(); // lopende opdrachten
+// Geeft het geheugen vrij, maar nooit terwijl er nog iets loopt.
+export function stopKnipper() { if (open.size) return; worker?.terminate(); worker = null; }
+function stuk(fout) { worker?.terminate(); worker = null; for (const o of open.values()) o.fout(fout); }
+
+async function opdracht(bericht, mee) {
+  const mijn = ++nr;
+  let klok;
+  try {
+    return await new Promise((ok, fout) => {
+      if (!worker) {
+        worker = new Worker(new URL('./knip-worker.js', import.meta.url));
+        worker.onmessage = e => { const o = open.get(e.data.nr); if (o) e.data.fout ? o.fout(new Error(e.data.fout)) : o.ok(e.data); };
+        worker.onerror = e => stuk(new Error(e.message || 'Uitknippen lukt niet op dit toestel'));
+      }
+      open.set(mijn, { ok, fout });
+      klok = setTimeout(() => stuk(new Error('Het uitknippen duurde te lang')), 120000);
+      worker.postMessage({ ...bericht, nr: mijn }, mee);
+    });
+  } finally { clearTimeout(klok); open.delete(mijn); }
+}
+
+// De foto op werkformaat, als canvas. Het masker heeft altijd precies deze maat.
+export async function werkdoek(orig) {
+  const img = await laadBeeld(alsBlob(orig));
+  return schaal(img, img.naturalWidth, img.naturalHeight, WERK_MAX);
+}
+const pixels = c => c.getContext('2d').getImageData(0, 0, c.width, c.height);
+
+// Alleen het masker: per pixel hoeveel ervan bij het kledingstuk hoort. Geeft null als er niets is gevonden.
+export async function vindMasker(c) {
+  const d = pixels(c), r = await opdracht({ doel: 'masker', px: d.data.buffer, b: d.width, h: d.height }, [d.data.buffer]);
+  return r.mislukt ? null : new Uint8ClampedArray(r.a);
+}
+export async function knipMetMasker(c, a) {
+  const d = pixels(c), kopie = a.slice();
+  return afmaken(await opdracht({ doel: 'afwerken', px: d.data.buffer, a: kopie.buffer, b: d.width, h: d.height, kleuren: palet() }, [d.data.buffer, kopie.buffer]));
+}
+export async function maskerBestand(a, b, h) {
+  const c = doek(b, h), d = new ImageData(b, h);
+  for (let i = 0; i < a.length; i++) { d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = 255; d.data[i * 4 + 3] = a[i]; }
+  c.getContext('2d').putImageData(d, 0, 0);
+  const uit = await bestand(c, 'image/png'); leeg(c);
+  return uit;
+}
+export async function leesMasker(foto, b, h) {
+  const img = await laadBeeld(alsBlob(foto)), c = doek(b, h), x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(img, 0, 0, b, h);
+  const d = x.getImageData(0, 0, b, h).data, a = new Uint8ClampedArray(b * h); leeg(c);
+  for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3];
+  return a;
+}
+const palet = () => KLEUREN.map(({ id, hex }) => ({ id, hex }));
 
 export async function knipUit(orig) {
-  const img = await laadBeeld(alsBlob(orig));
-  const c = schaal(img, img.naturalWidth, img.naturalHeight, WERK_MAX);
-  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+  const c = await werkdoek(orig), d = pixels(c);
   leeg(c);
-  const uit = await new Promise((ok, fout) => {
-    worker ||= new Worker(new URL('./knip-worker.js', import.meta.url));
-    const mijn = ++nr;
-    const klok = setTimeout(() => { stopKnipper(); fout(new Error('Het uitknippen duurde te lang')); }, 120000);
-    worker.onmessage = e => {
-      if (e.data.nr !== mijn) return;
-      clearTimeout(klok);
-      if (e.data.fout) { stopKnipper(); fout(new Error(e.data.fout)); } else ok(e.data);
-    };
-    worker.onerror = e => { clearTimeout(klok); stopKnipper(); fout(new Error(e.message || 'Uitknippen lukt niet op dit toestel')); };
-    worker.postMessage({ nr: mijn, px: d.data.buffer, b: d.width, h: d.height, kleuren: KLEUREN.map(({ id, hex }) => ({ id, hex })) }, [d.data.buffer]);
-  });
+  return afmaken(await opdracht({ doel: 'alles', px: d.data.buffer, b: d.width, h: d.height, kleuren: palet() }, [d.data.buffer]));
+}
+
+async function afmaken(uit) {
   if (uit.mislukt) return { mislukt: uit.mislukt };
   const vol = doek(uit.b, uit.h);
   vol.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(uit.px), uit.b, uit.h), 0, 0);

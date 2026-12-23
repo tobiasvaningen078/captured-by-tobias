@@ -1,6 +1,6 @@
 // De vaste regels die outfits samenstellen. Geen AI, geen scherm, geen opslag:
 // alleen kledingstukken erin en outfits eruit. Zo kan de stylist (fase 3) dit later ook gebruiken.
-import { kleur, sub, patroon, categorie, gelegenheid } from './data.js';
+import { kleur, sub, patroon, pasvorm, heeftPasvorm, categorie, gelegenheid } from './data.js';
 
 export const PLEKKEN = ['jas', 'boven', 'trui', 'broek', 'schoen', 'acc'];
 const VAST = ['boven', 'broek', 'schoen'];
@@ -103,6 +103,24 @@ function stijlScore(stukken, gel) {
   return s;
 }
 
+// ---------- pasvorm ----------
+const WIJD = { strak: 0, normaal: 1, ruim: 2, baggy: 3 };
+const wijd = i => WIJD[i?.pasvorm] ?? 1;
+function pasvormScore(stukken) {
+  const pak = c => stukken.find(i => i.cat === c), t = pak('boven'), tr = pak('trui'), j = pak('jas'), b = pak('broek'), sc = pak('schoen');
+  let s = 0;
+  // Een ruim stuk past niet lekker onder een strak stuk.
+  if (tr && t && wijd(t) - wijd(tr) >= 2) s -= 2.5;
+  if (j && wijd(tr || t) - wijd(j) >= 2) s -= 2.5;
+  const zicht = tr || t;
+  if (zicht && b) {
+    if (wijd(zicht) >= 2 && wijd(b) >= 2) s -= 0.8; // allebei wijd mag, maar één wijd stuk oogt rustiger
+    if (wijd(zicht) >= 2 !== wijd(b) >= 2) s += 0.6;
+  }
+  if (b && wijd(b) === 3 && ((sc && sub(sc)?.f >= 4) || j?.sub === 'colbert')) s -= 1.5;
+  return s;
+}
+
 // ---------- weer ----------
 function weerScore(stukken, w, voorraad) {
   const nodig = warmteNodig(w.temp), heb = stukken.reduce((s, i) => s + punten(i), 0), v = heb - nodig;
@@ -139,7 +157,7 @@ function accScore(a, w, stukken, gel) {
 
 function score(stukken, gel, w, voorraad) {
   const acc = stukken.find(i => i.cat === 'acc');
-  return kleurScore(stukken) + patroonScore(stukken) + stijlScore(stukken, gel) + weerScore(stukken, w, voorraad) + accScore(acc, w, stukken, gel);
+  return kleurScore(stukken) + patroonScore(stukken) + pasvormScore(stukken) + stijlScore(stukken, gel) + weerScore(stukken, w, voorraad) + accScore(acc, w, stukken, gel);
 }
 
 // ---------- samenstellen ----------
@@ -173,13 +191,13 @@ export function maakOutfits(items, gel, w, { gezien = [], aantal = 3, toeval = M
   const ruis = () => toeval() * 1.1;
 
   let k = [];
-  for (const boven of T) for (const broek of B) k.push({ o: { boven, broek }, s: kleurScore([boven, broek]) + patroonScore([boven, broek]) + stijlScore([boven, broek], gel) + ruis() });
+  for (const boven of T) for (const broek of B) k.push({ o: { boven, broek }, s: pasvormScore([boven, broek]) + kleurScore([boven, broek]) + patroonScore([boven, broek]) + stijlScore([boven, broek], gel) + ruis() });
   k = besteMet(k, 120, 10);
   let v = [];
   for (const { o } of k) for (const schoen of S) { const st = [o.boven, o.broek, schoen]; v.push({ o: { ...o, schoen }, s: kleurScore(st) + stijlScore(st, gel) + (w.regen && schoen.regen ? 1.2 : 0) + ruis() }); }
   v = besteMet(v, 160, 14);
   let m = [];
-  for (const { o } of v) for (const trui of [null, ...TR]) { const n = trui ? { ...o, trui } : o; m.push({ o: n, s: kleurScore(lijst(n)) + patroonScore(lijst(n)) + stijlScore(lijst(n), gel) + ruis() }); }
+  for (const { o } of v) for (const trui of [null, ...TR]) { const n = trui ? { ...o, trui } : o; m.push({ o: n, s: pasvormScore(lijst(n)) + kleurScore(lijst(n)) + patroonScore(lijst(n)) + stijlScore(lijst(n), gel) + ruis() }); }
   // Warmte beslist pas aan het eind, dus houd hier outfits met én zonder trui over.
   m = [...besteMet(m.filter(x => !x.o.trui), 110, 12), ...besteMet(m.filter(x => x.o.trui), 150, 14)];
   let e = [];
@@ -282,6 +300,8 @@ export function waarom(o, gel, w, gebruikt = new Set()) {
   if (w.regen && j?.regen) zeg('regen', 5, `${Hfd(met(j))} houdt de regen tegen${tr ? ` en ${met(tr)} houdt je warm` : sc.regen ? ` en ${met(sc)} houden je voeten droog` : ''}.`);
   if (w.temp <= 9 && tr && j && j.warmte === 3) zeg('koud', 4.6, `${Hfd(met(tr))} onder ${met(j)} is warm genoeg voor ${w.temp} graden.`);
   if (patroonStuk.length === 1 && groot.length > 2) zeg('patroon', 4.4, `${patroon(patroonStuk[0].patroon).de} van ${sub(patroonStuk[0])?.art || 'de'} ${naamIn(patroonStuk[0])} valt op, omdat de rest effen is.`);
+  const wijde = groot.filter(i => heeftPasvorm(i.cat) && wijd(i) >= 2);
+  if (wijde.length === 1 && (wijde[0] === b || wijde[0] === zicht)) zeg('pasvorm', 4.3, `${Hfd(sub(wijde[0])?.art || 'de')} ${pasvorm(wijde[0]).bijv} ${naamIn(wijde[0])} valt op, omdat de rest niet wijd is.`);
   if (kleurig.length === 1) zeg('accent', 4.2, `${Hfd(met(kleurig[0]))} ${ww(kleurig[0], 'geeft', 'geven')} kleur, de rest blijft rustig.`);
   if (a?.sub === 'riem' && hoofd(a) === hoofd(sc) && isLeer(sc)) zeg('riem', 4.1, `De riem en de ${naamIn(sc)} hebben dezelfde kleur, dat oogt verzorgd.`);
   if (j?.sub === 'colbert') zeg('colbert', 4, `Het colbert maakt ${met(b)} meteen netter.`);

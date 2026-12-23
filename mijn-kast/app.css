@@ -135,3 +135,14 @@ label { display: block; font-weight: 600; } .inhoud label { margin-top: 20px; }
   .outfit { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); margin-inline: 0; align-items: center; gap: 12px; } .collage { max-height: none; } .nieuw { max-width: 340px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Zelf uitknippen */
+.zelfknip { margin-top: 14px; background: var(--inkt); color: var(--papier); }
+.knippen .inhoud { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.podium { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--grijs); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; }
+.podium canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.gereedschap { flex: none; padding: 12px var(--rand) calc(env(safe-area-inset-bottom, 0px) + 12px); } .gereedschap .hint { margin: 0 0 10px; min-height: 3em; }
+.gereedschap .chips { flex-wrap: nowrap; } .gereedschap .chip { flex: 1; padding: 8px 6px; }
+.maten { display: flex; gap: 8px; margin-top: 8px; } .maten button { flex: 1; height: 46px; display: grid; place-items: center; background: var(--grijs); border-radius: 4px; } .maten i { border-radius: 50%; background: var(--zacht); }
+.maten [aria-pressed=true] { box-shadow: inset 0 0 0 2.5px var(--olijf); } .maten [aria-pressed=true] i { background: var(--olijf); }
+.gereedschap .rijtje { justify-content: space-between; margin: 4px 0; } .tekst:disabled { opacity: .4; }
