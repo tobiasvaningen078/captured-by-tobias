@@ -6,6 +6,7 @@ import { maakOutfits, alternatieven, waarom, sleutel, ids, PLEKKEN } from './reg
 import { haalWeer, mijnPlek, zoekPlaats, vandaag } from './weer.js';
 import { leg, HOOGTE } from './collage.js';
 import { naam, omschrijving, tegel } from './kast.js';
+import { aiAan } from './ai.js';
 import { esc, $, chips, venster, toast, icoon } from './ui.js';
 
 let el, s = { gel: 'vrij', weer: null, plek: null, dag: 'vandaag', outfits: [], gezien: [], meldingen: [] }, bezigWeer = false, foutWeer = '', vraagNr = 0;
@@ -18,6 +19,9 @@ export async function begin(sectie) {
   el.innerHTML = '<header><h1>Outfits</h1></header><div class="keuze"></div><div class="resultaat"></div>';
   el.addEventListener('click', klik);
 }
+
+/** Wat de stylist moet weten. Een verlopen voorspelling telt niet mee. */
+export const situatie = () => ({ weer: s.weer && s.weer.voor >= vandaag() ? s.weer : null, gel: s.gel, plek: s.plek });
 
 const vol = o => { const alle = new Map(klaar().map(i => [i.id, i])); return Object.fromEntries(PLEKKEN.filter(p => o[p]).map(p => [p, alle.get(o[p])])); };
 const heel = o => { const v = vol(o); return PLEKKEN.every(p => !o[p] || v[p]) && v.boven && v.broek && v.schoen; };
@@ -64,7 +68,7 @@ function scherm() {
 function kaart(o, n) {
   const v = vol(o);
   return `<article class="outfit t${n % 3}"><div class="collage" style="aspect-ratio:100/${HOOGTE}">${leg(v, n % 2 === 1).map(p => `<button type="button" class="${v[p.plek].beeld === 'cut' ? '' : 'foto'}" style="left:${p.l}%;top:${p.t / HOOGTE * 100}%;width:${p.w}%;height:${p.h / HOOGTE * 100}%;z-index:${p.z}" data-doe="vervang" data-n="${n}" data-p="${p.plek}" aria-label="Vervang ${esc(naam(v[p.plek]))}"><img data-id="${v[p.plek].id}" data-soort="${v[p.plek].beeld}" alt=""></button>`).join('')}</div>
-    <div class="bij"><p class="zin">${esc(o.zin)}</p><ul>${PLEKKEN.filter(p => v[p]).map(p => `<li><span><b>${esc(naam(v[p]))}</b> <small>${esc(omschrijving(v[p]))}</small></span><button type="button" class="tekst" data-doe="vervang" data-n="${n}" data-p="${p}" aria-label="Vervang ${esc(naam(v[p]))}">Vervang</button></li>`).join('')}</ul></div></article>`;
+    <div class="bij"><p class="zin">${esc(o.zin)}</p><ul>${PLEKKEN.filter(p => v[p]).map(p => `<li><span><b>${esc(naam(v[p]))}</b> <small>${esc(omschrijving(v[p]))}</small></span><button type="button" class="tekst" data-doe="vervang" data-n="${n}" data-p="${p}" aria-label="Vervang ${esc(naam(v[p]))}">Vervang</button></li>`).join('')}</ul>${aiAan() ? `<button type="button" class="tekst" data-doe="stylist" data-n="${n}">Vraag de stylist</button>` : ''}</div></article>`;
 }
 
 function klik(e) {
@@ -74,6 +78,11 @@ function klik(e) {
   if (b.dataset.doe === 'weer') openWeer();
   if (b.dataset.doe === 'nieuw') { maak(true); scherm(); $('.resultaat', el).scrollIntoView({ block: 'start' }); }
   if (b.dataset.doe === 'vervang') openVervang(+b.dataset.n, b.dataset.p);
+  if (b.dataset.doe === 'stylist') {
+    const o = s.outfits[+b.dataset.n];
+    if (Object.values(vol(o)).some(i => i.voorbeeld)) return toast('Hier zit voorbeeldkleding bij. De stylist kijkt alleen naar je eigen kleding.');
+    document.dispatchEvent(new CustomEvent('naar-stylist', { detail: o }));
+  }
 }
 
 function openVervang(n, plek) {
@@ -110,6 +119,7 @@ async function weerOphalen() {
     bewaar();
   }
   scherm();
+  document.dispatchEvent(new Event('weer'));
 }
 
 function openWeer() {

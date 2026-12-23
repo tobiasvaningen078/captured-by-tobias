@@ -4,6 +4,8 @@ import { start, gemist } from './wachtrij.js';
 import { laadVoorbeelden } from './voorbeelden.js';
 import * as kast from './kast.js';
 import * as outfits from './outfits.js';
+import * as stylist from './stylist.js';
+import { beginAi } from './ai.js';
 import { $, toast } from './ui.js';
 
 const tabs = ['kast', 'outfits', 'stylist'], plek = {};
@@ -16,6 +18,7 @@ function ga(tab, eerste) {
   history.replaceState(null, '', '#' + tab);
   if (tab === 'outfits') outfits.teken(true);
   if (tab === 'kast') kast.teken();
+  if (tab === 'stylist') { outfits.teken(true); stylist.teken(); } // ververst ook het weer
   scrollTo(0, plek[tab] || 0);
 }
 
@@ -26,7 +29,8 @@ async function begin() {
     if (!staat.items.length) { try { await laadVoorbeelden(); } catch (e) { console.warn(e); } await herlaad(); }
     if (staat.items.length) await db.zetMeta('gestart', Date.now());
   }
-  await kast.begin($('#kast')); await outfits.begin($('#outfits'));
+  await beginAi(); await kast.begin($('#kast')); await outfits.begin($('#outfits')); await stylist.begin($('#stylist'));
+  document.addEventListener('naar-stylist', e => { stylist.neemOutfit(e.detail); ga('stylist'); scrollTo(0, $('.gekozen')?.offsetTop - 120 || 0); });
   $('nav.tabs').addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) ga(t.dataset.tab); });
   let gepland = false; // bundel snelle wijzigingen tot één keer tekenen
   luister(() => { if (gepland) return; gepland = true; requestAnimationFrame(() => { gepland = false; if (nu === 'kast') kast.teken(); if (nu === 'outfits') outfits.teken(); }); });
@@ -36,7 +40,7 @@ async function begin() {
   if (kwijt) toast(kwijt === 1 ? 'De laatste foto was nog niet opgeslagen. Kies die opnieuw.' : `De laatste ${kwijt} foto's waren nog niet opgeslagen. Kies die opnieuw.`);
   start();
   addEventListener('online', start);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { start(); if (nu === 'outfits') outfits.teken(true); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { start(); if (nu !== 'kast') outfits.teken(true); } });
 }
 
 begin().catch(e => {

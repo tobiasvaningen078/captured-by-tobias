@@ -18,9 +18,12 @@ Digitale kledingkast voor op de iPhone. Foto's van kleding worden op het toestel
 - **Weer**: Open-Meteo, gratis en zonder account. De locatie wordt afgerond op ongeveer een kilometer.
 - **Back-up**: een gewoon zip-bestand. Terugzetten wist niets, het vult de kast aan. Voorbeelden gaan niet mee.
 - **Outfits**: vaste regels in `js/regels.js`, zonder AI.
+- **AI (fase 3)**: gegevens invullen vanaf de foto, de stylist-chat en "Wat mis ik?" gebruiken Claude Opus 5.6 met een eigen API-sleutel. De sleutel staat alleen in de opslag van het toestel (IndexedDB), niet in de code en niet in de back-up. `js/ai.js` regelt de verbinding en telt het verbruik, `js/kenner.js` stelt de vragen en controleert of elk genoemd kledingstuk echt in de kast zit. Klopt een antwoord niet, dan mag Claude het één keer verbeteren en anders wordt het niet getoond. Weigert het model onterecht, dan neemt een ander Claude-model het over.
+- **Wat er naar Claude gaat**: de kledinglijst, het weer (zonder plaats), de vragen en bij het invullen de foto van dat ene kledingstuk. Notities, maten en voorbeelden niet. Een niet uitgeknipte foto gaat pas mee na toestemming.
+- **Gesprek**: de laatste 40 berichten blijven op het toestel staan. Ze zitten niet in de back-up.
 
 ## Bekend
 - De apps Logboek en Afgespeeld staan op hetzelfde adres en legen bij een update ook de tijdelijke bestanden van Mijn Kast. Kleding en foto's blijven dan gewoon staan. De app vult die bestanden zelf weer aan zodra er internet is.
 
 ## Later
-- Fase 3 (AI-gegevens, stylist-chat, "Wat mis ik?") en fase 4 ("Maak netter") zijn nog niet gebouwd. De regels, gegevens en foto's staan los van de schermen, zodat dit erbij kan.
+- Fase 4 ("Maak netter") is nog niet gebouwd.

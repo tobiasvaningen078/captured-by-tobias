@@ -84,7 +84,6 @@ small { font-size: 14px; color: var(--zacht); }
 .zin { font-size: 23px; line-height: 1.25; font-stretch: 84%; font-weight: 600; text-wrap: pretty; margin-bottom: 12px; }
 .bij li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; } .bij li + li { border-top: 1px solid var(--lijn); } .bij li b { font-weight: 600; }
 .nieuw { margin-top: 38px; }
-.later { max-width: 34em; background: var(--zand); padding: 30px 24px 34px; border-radius: 4px; } .later p { margin-top: 14px; }
 
 /* Tabbladen */
 .tabs { position: fixed; inset: auto 0 0; z-index: 10; display: flex; justify-content: center; background: var(--papier); border-top: 1px solid var(--lijn); padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
@@ -148,3 +147,25 @@ label { display: block; font-weight: 600; } .inhoud label { margin-top: 20px; }
 .gereedschap .rijtje { justify-content: space-between; margin: 4px 0; } .tekst:disabled { opacity: .4; }
 legend span { margin-left: 8px; }
 .chips + input[name=merk] { margin-top: 12px; }
+
+/* Stylist */
+.uitlegvak { max-width: 34em; } .uitlegvak > p { margin-top: 12px; } .uitlegvak .hint, .uitlegvak .hint p + p { margin-top: 18px; }
+.stappen { margin: 20px 0; padding-left: 22px; } .stappen li { padding: 4px 0 4px 4px; } .stappen li::marker { font-weight: 750; } a { color: var(--olijf); font-weight: 650; }
+.sleutel input, .vraagvak textarea { display: block; width: 100%; margin-top: 6px; border: 1.5px solid #8b8e86; border-radius: 4px; background: #fff; padding: 11px 13px; min-height: 48px; font-weight: 400; }
+.sleutel .knop { margin-top: 14px; } .inhoud p + p { margin-top: 10px; }
+.weer.mis { background: var(--mos); }
+.gesprek { display: grid; gap: 18px; margin: 26px 0 22px; max-width: 40em; } .gesprek:empty { margin: 0; } .gesprek > * { margin: 0; scroll-margin-top: 16px; overflow-wrap: anywhere; }
+.ik { justify-self: end; max-width: 86%; background: var(--grijs); padding: 11px 15px; border-radius: 4px; white-space: pre-wrap; }
+.stylist { font-size: 17px; } .stylist > p + p { margin-top: 10px; }
+.denkt { color: var(--zacht); animation: adem 1.6s ease-in-out infinite alternate; } @keyframes adem { to { opacity: .45; } }
+.chatoutfit { margin-top: 16px; max-width: 420px; } .chatoutfit .collage { border-radius: 4px; } .chatoutfit .collage span { position: absolute; } .chatoutfit ul { margin-top: 10px; font-size: 16px; } .chatoutfit li { padding: 5px 0; } .chatoutfit li b { font-weight: 600; }
+.gekozen { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; background: var(--zand); border-radius: 4px; padding: 12px 16px 4px; margin-bottom: 14px; max-width: 40em; } .kleintjes { display: flex; gap: 6px; width: 100%; margin-bottom: 6px; } .kleintjes img { width: 52px; height: 62px; object-fit: contain; min-width: 0; } .gekozen span { flex: 1; }
+.voorzet { margin-bottom: 14px; } .voorzet .chip { text-align: left; }
+.vraagvak { display: flex; gap: 10px; align-items: flex-end; max-width: 40em; } .vraagvak textarea { flex: 1; margin: 0; resize: none; min-width: 0; } .vraagvak .knop { width: auto; flex: none; }
+.situatie { margin: 10px 0 4px; }
+.gemis { margin-top: 30px; padding-top: 22px; border-top: 1px solid var(--lijn); } .gemis h3 { margin: 0 0 6px; font-size: 23px; }
+.metnieuw { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px; background: var(--grijs); border-radius: 4px; } .metnieuw img { flex: 1 1 0; min-width: 0; height: 84px; object-fit: contain; }
+.nieuwstuk { flex: 1.5 1 0; min-width: 0; min-height: 84px; display: grid; place-items: center; text-align: center; padding: 6px; border: 2px dashed var(--olijf); border-radius: 3px; font-size: 13.5px; line-height: 1.2; font-weight: 650; hyphens: auto; }
+.bekeken { margin: 26px 0 0; }
+.kosten { margin: 10px 0 24px; text-align: center; }
+.aiknop { margin-bottom: 24px; } .ailet { margin: 0 0 14px; }

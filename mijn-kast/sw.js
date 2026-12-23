@@ -1,9 +1,9 @@
 // Haalt de app eerst van internet (altijd de nieuwste versie) en anders uit de opslag.
-// De grote bestanden voor het uitknippen veranderen niet en komen meteen uit de opslag.
+// De grote bestanden voor het uitknippen en de stylist veranderen niet en komen meteen uit de opslag.
 const CACHE = 'mijn-kast-v1';
 const SCHIL = ['./', 'app.css', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'fonts/archivo.woff2',
-  ...['app', 'backup', 'collage', 'data', 'db', 'formulier', 'foto', 'kast', 'knip-worker', 'knippen', 'outfits', 'rand', 'regels', 'store', 'ui', 'voorbeelden', 'wachtrij', 'weer'].map(n => `js/${n}.js`)];
-const GROOT = ['vendor/ort.wasm.min.js', 'vendor/ort-wasm-simd.wasm', 'vendor/u2netp.onnx'];
+  ...['ai', 'app', 'backup', 'collage', 'data', 'db', 'formulier', 'foto', 'kast', 'kenner', 'knip-worker', 'knippen', 'outfits', 'rand', 'regels', 'store', 'stylist', 'ui', 'voorbeelden', 'wachtrij', 'weer'].map(n => `js/${n}.js`)];
+const GROOT = ['vendor/ort.wasm.min.js', 'vendor/ort-wasm-simd.wasm', 'vendor/u2netp.onnx', 'vendor/anthropic-1.25.0.mjs'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE)
   .then(c => c.addAll(SCHIL.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));

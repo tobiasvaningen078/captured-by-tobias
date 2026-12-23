@@ -1,12 +1,15 @@
 // Het scherm waarop je de gegevens van een kledingstuk invult of bewerkt.
 import { CATEGORIEEN, KLEUREN, PATRONEN, MATERIALEN, SEIZOENEN, WARMTES, GELEGENHEDEN, PASVORMEN, heeftPasvorm, materiaalBij, categorie, voorinvulling } from './data.js';
 import * as db from './db.js';
-import { knipUit, stopKnipper, maakThumb, draai, alsBlob } from './foto.js';
+import { knipUit, stopKnipper, maakThumb, draai, alsBlob, voorAi } from './foto.js';
 import { herlaad, inTeVullen, vergeetFoto, staat } from './store.js';
 import { rij } from './wachtrij.js';
 import { openKnippen } from './knippen.js';
+import { aiAan, AiFout } from './ai.js';
+import { leesFoto } from './kenner.js';
 import { esc, $, chips, venster, vraag, toast } from './ui.js';
 
+const LEZEN = 'AI bekijkt de foto';
 const mat = MATERIALEN.map(m => ({ id: m, naam: m }));
 
 export async function openFormulier(id, { reeks = false } = {}) {
@@ -25,7 +28,7 @@ export async function openFormulier(id, { reeks = false } = {}) {
   for (const i of staat.items) if (i.merk) tel.set(i.merk, (tel.get(i.merk) || 0) + 1);
   const merken = [...tel].sort((a, b) => b[1] - a[1]).slice(0, 8).map(x => x[0]);
   const fotos = {}; // gewijzigde foto's
-  let eigenLijn = null;
+  let eigenLijn = null, aiTekst = '';
   let mislukt = bron.knip === 'mislukt', bezig = false, meer = !nieuw, dirty = false, url;
   const lees = async soort => soort in fotos ? fotos[soort] : await db.leesFoto(id + '/' + soort);
 
@@ -49,6 +52,7 @@ export async function openFormulier(id, { reeks = false } = {}) {
           : cutEr ? '<button type="button" class="tekst" data-doe="cut">Gebruik uitgeknipte foto</button>'
           : '<button type="button" class="tekst" data-doe="knip">Probeer uitknippen opnieuw</button>'}
       </div>
+      ${nieuw && aiAan() ? `${aiTekst ? `<p class="let ailet" role="status">${esc(aiTekst)}</p>` : ''}<button type="button" class="knop ${v.sub ? '' : 'vol'} aiknop" data-doe="ai" ${bezig ? 'disabled' : ''}>${bezig === LEZEN ? 'Even geduld' : aiTekst ? 'Laat AI opnieuw kijken' : 'Vul in met AI'}</button>` : ''}
       <fieldset><legend>Wat is het?</legend><div class="cats">${CATEGORIEEN.map(x => `<button type="button" class="chip" data-kies="cat" data-w="${x.id}" aria-pressed="${v.cat === x.id}">${x.naam}</button>`).join('')}</div></fieldset>
       ${c ? `<fieldset><legend>Welk soort?</legend>${chips('sub', c.subs, v.sub)}</fieldset>` : ''}
       ${v.sub ? `
@@ -75,6 +79,27 @@ export async function openFormulier(id, { reeks = false } = {}) {
     if (url) URL.revokeObjectURL(url);
     url = f ? URL.createObjectURL(alsBlob(f)) : '';
     teken();
+  }
+
+  // Claude vult de velden in, jij controleert en bewaart. Wat je zelf al koos, blijft staan.
+  async function vulIn() {
+    if (bezig) return;
+    if (v.beeld === 'orig' && !await vraag('Originele foto sturen?', 'Deze foto is niet uitgeknipt. Alles wat erop staat, ook de achtergrond, gaat dan naar Claude.', 'Stuur de foto', { nee: 'Niet sturen' })) return;
+    bezig = LEZEN; teken();
+    try {
+      const r = await leesFoto({ data: await voorAi(await lees(v.beeld)), kleuren: bron.voorstel || [] });
+      if (!d.open) return;
+      if (!r.kledingstuk) { aiTekst = 'Op deze foto is geen kledingstuk te herkennen. Vul het zelf in.'; return; }
+      if (!zelf.has('sub') && (!zelf.has('cat') || r.cat === v.cat)) { v.cat = r.cat; v.sub = r.sub; }
+      for (const k of ['patroon', 'pasvorm']) if (!zelf.has(k)) v[k] = r[k];
+      if (r.cat === v.cat) for (const k of ['materiaal', 'warmte', 'gelegenheden', 'seizoenen', 'regen']) if (!zelf.has(k)) v[k] = r[k];
+      if (!zelf.has('kleur')) v.kleuren = r.kleuren;
+      if (r.merk && !v.merk.trim()) v.merk = merken.find(m => m.toLowerCase() === r.merk.toLowerCase()) || r.merk;
+      if (v.sub && !v.warmte) Object.assign(v, voorinvulling(v.cat, v.sub));
+      aiTekst = `Ingevuld door AI. ${r.onzeker.length ? `Twijfel over: ${r.onzeker.join(', ')}. Kijk dat goed na.` : 'Controleer of het klopt.'}`;
+      meer = dirty = true;
+    } catch (e) { if (!(e instanceof AiFout)) console.warn(e); aiTekst = e instanceof AiFout ? e.message : 'Dat lukte niet. Vul het zelf in of probeer het nog eens.'; }
+    finally { bezig = false; if (d.open) { const y = $('.inhoud', d).scrollTop; teken(); $('.inhoud', d).scrollTop = y; } }
   }
 
   async function foto(actie) {
@@ -131,14 +156,15 @@ export async function openFormulier(id, { reeks = false } = {}) {
       }
       return;
     }
+    if (a === 'ai') return vulIn();
     if (a) return foto(a);
-    if (!k) return;
+    if (!k || bezig === LEZEN) return;
     dirty = true;
     const { kies, w } = k.dataset;
     const wissel = l => l.includes(w) ? l.filter(x => x !== w) : [...l, w];
-    if (kies === 'cat') { if (v.cat !== w) { v.cat = w; v.sub = ''; zelf.clear(); } }
+    if (kies === 'cat') { if (v.cat !== w) { v.cat = w; v.sub = ''; zelf.clear(); zelf.add('cat'); } }
     else if (kies === 'sub') {
-      v.sub = w;
+      v.sub = w; zelf.add('sub');
       for (const [veld, waarde] of Object.entries(voorinvulling(v.cat, w))) if (!zelf.has(veld)) v[veld] = waarde;
       if (!zelf.has('materiaal')) v.materiaal = materiaalBij(v.cat, w);
     } else if (kies === 'kleur') { zelf.add('kleur'); v.kleuren = v.kleuren.includes(w) ? v.kleuren.filter(x => x !== w) : v.kleuren.length > 1 ? [v.kleuren[0], w] : [...v.kleuren, w]; }
@@ -147,7 +173,7 @@ export async function openFormulier(id, { reeks = false } = {}) {
     else if (kies === 'regen') { v.regen = w === 'ja'; zelf.add('regen'); }
     else if (kies === 'merk') v.merk = v.merk.trim() === w ? '' : w;
     else if (kies === 'materiaal') { v.materiaal = v.materiaal === w ? '' : w; zelf.add('materiaal'); }
-    else v[kies] = w;
+    else { v[kies] = w; zelf.add(kies); }
     const inh = $('.inhoud', d), y = inh.scrollTop;
     teken(); inh.scrollTop = y;
     $(`[data-kies="${kies}"][data-w="${CSS.escape(w)}"]`, el)?.focus({ preventScroll: true });

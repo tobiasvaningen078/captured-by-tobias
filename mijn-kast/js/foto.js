@@ -93,6 +93,15 @@ export async function zoekRanden(c, a) {
   const r = await opdracht({ doel: 'rand', px: d.data.buffer, a: kopie.buffer, zone: z.buffer, b: d.width, h: d.height }, [d.data.buffer, kopie.buffer, z.buffer]);
   return new Uint8ClampedArray(r.a);
 }
+/** Kleine JPEG op een effen grijze achtergrond, als base64, om naar Claude te sturen. */
+export async function voorAi(foto) {
+  const b = await laadBeeld(alsBlob(foto)), bb = b.naturalWidth || b.width, bh = b.naturalHeight || b.height, k = Math.min(1, 800 / Math.max(bb, bh));
+  const c = doek(Math.round(bb * k), Math.round(bh * k)), x = c.getContext('2d');
+  x.fillStyle = '#d5d5d2'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
+  const data = c.toDataURL('image/jpeg', 0.85).split(',')[1];
+  leeg(c);
+  return data;
+}
 async function maskerBestand(a, b, h) {
   const c = doek(b, h), d = new ImageData(b, h);
   for (let i = 0; i < a.length; i++) { d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = 255; d.data[i * 4 + 3] = a[i]; }
