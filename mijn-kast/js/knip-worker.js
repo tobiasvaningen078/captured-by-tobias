@@ -226,12 +226,14 @@ function hoofdkleuren(px, palet) {
     }
   }
   groepen.sort((p, q) => q.n - p.n);
+  // Donkere stof laat op een foto weinig kleur zien. Een beetje blauw of groen is dan toch meestal marine of olijf.
+  for (const g of groepen) { const f = g.q[0] < 42 && Math.hypot(g.q[1], g.q[2]) < 12 ? 1.7 : 1; g.q[1] *= f; g.q[2] *= f; }
   const labs = palet.map(k => ({ id: k.id, l: lab(...[1, 3, 5].map(i => parseInt(k.hex.slice(i, i + 2), 16))) }));
   const uit = [];
   for (const g of groepen) {
     if (g.n / punten.length < 0.2 && uit.length) continue;
     let best = Infinity, id;
-    for (const k of labs) { const d = ((g.q[0] - k.l[0]) * 0.5) ** 2 + ((g.q[1] - k.l[1]) * 1.8) ** 2 + ((g.q[2] - k.l[2]) * 1.8) ** 2; if (d < best) { best = d; id = k.id; } }
+    for (const k of labs) { const d = ((g.q[0] - k.l[0]) * 0.5) ** 2 + ((g.q[1] - k.l[1]) * 1.8) ** 2 + ((g.q[2] - k.l[2]) * 1.8) ** 2 + (Math.hypot(k.l[1], k.l[2]) < 5 ? 5 * Math.max(0, Math.hypot(g.q[1], g.q[2]) - 4.5) ** 2 : 0); if (d < best) { best = d; id = k.id; } }
     if (!uit.includes(id)) uit.push(id);
   }
   return uit.slice(0, 2);

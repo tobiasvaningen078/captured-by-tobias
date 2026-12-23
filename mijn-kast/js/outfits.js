@@ -57,7 +57,7 @@ function scherm() {
   if (!s.weer) { doel.innerHTML = bezigWeer ? '' : `<div class="leeg"><h2>Eerst het weer</h2><p>Dan weet ik of je een jas nodig hebt.</p><button type="button" class="knop vol" data-doe="weer">Kies het weer</button></div>`; return; }
   const m = s.meldingen.map(x => `<li>${esc(x.tekst)}</li>`).join('');
   doel.innerHTML = `${m ? `<ul class="mist">${m}</ul>` : ''}${s.outfits.map(kaart).join('')}
-    ${s.outfits.length ? '<button type="button" class="knop vol nieuw" data-doe="nieuw">Geef drie nieuwe outfits</button>' : '<div class="leeg"><h2>Nog geen outfit mogelijk</h2><p>Een outfit heeft minstens een bovenstuk, een broek en schoenen nodig die bij de gelegenheid en het weer passen.</p></div>'}`;
+    ${s.outfits.length ? '<button type="button" class="knop vol nieuw" data-doe="nieuw">Geef nieuwe outfits</button>' : '<div class="leeg"><h2>Nog geen outfit mogelijk</h2><p>Een outfit heeft minstens een bovenstuk, een broek en schoenen nodig die bij de gelegenheid en het weer passen.</p></div>'}`;
   laadFotos(doel);
 }
 

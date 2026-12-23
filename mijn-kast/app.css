@@ -51,7 +51,7 @@ progress::-webkit-progress-bar { background: #fff9; } progress::-webkit-progress
 .wachtrij button { width: 68px; height: 80px; flex: none; background: var(--papier); padding: 6px; border-radius: 3px; } .wachtrij img { width: 100%; height: 100%; object-fit: contain; }
 .zoekrij { display: flex; gap: 10px; margin-top: 26px; }
 .zoek { flex: 1; position: relative; } .zoek svg { position: absolute; left: 14px; top: 12px; color: var(--zacht); }
-.zoek input { width: 100%; height: 48px; border: 0; border-radius: 4px; background: var(--grijs); padding: 0 14px 0 48px; appearance: none; -webkit-appearance: none; }
+.zoek input { font-weight: 400; width: 100%; height: 48px; border: 0; border-radius: 4px; background: var(--grijs); padding: 0 14px 0 48px; appearance: none; -webkit-appearance: none; }
 .zoek input::placeholder { color: var(--zacht); opacity: 1; }
 .catbalk { display: flex; gap: 22px; overflow-x: auto; margin: 12px calc(var(--rand) * -1) 0; padding: 0 var(--rand); scrollbar-width: none; }
 .catbalk::-webkit-scrollbar, .wachtrij::-webkit-scrollbar { display: none; }

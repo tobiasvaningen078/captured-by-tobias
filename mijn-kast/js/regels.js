@@ -22,7 +22,7 @@ const bont = i => i.patroon && i.patroon !== 'effen';
 const PUNTEN = { boven: [1, 2, 3], trui: [2, 3, 4], jas: [2, 4, 6], broek: [0, 1, 2], schoen: [0, 0, 0.5], acc: [0, 0, 0.5] };
 export const punten = i => PUNTEN[i.cat][(i.warmte || 2) - 1];
 export const warmteNodig = t => Math.min(12.5, Math.max(1.5, 1.5 + (26 - t) * 0.42));
-const isKort = i => ['kort'].includes(i.sub);
+const isKort = i => i.sub === 'kort';
 
 function seizoenNu(t, maand = new Date().getMonth()) {
   // De temperatuur telt zwaarder dan de kalender.
@@ -116,6 +116,7 @@ function weerScore(stukken, w, voorraad) {
   }
   const nu = seizoenNu(w.temp);
   for (const i of stukken) if (i.seizoenen?.length && !i.seizoenen.includes(nu)) s -= 1.5;
+  if (w.temp >= 24 && stukken.some(isKort)) s += 1.5;
   return s;
 }
 
@@ -128,7 +129,7 @@ function accScore(a, w, stukken, gel) {
     case 'handschoenen': return w.temp <= 2 ? 1.6 : -9;
     case 'zonnebril': return w.temp >= 19 && !w.regen ? 1.6 : -9;
     case 'pet': return w.temp >= 17 && !w.regen ? 1.1 : -4;
-    case 'riem': return stukken.some(i => i.cat === 'broek' && !['jogging'].includes(i.sub)) ? 0.7 : -9;
+    case 'riem': return stukken.some(i => i.cat === 'broek' && i.sub !== 'jogging') ? 0.7 : -9;
     case 'stropdas': return gel === 'feest' ? 1.2 : 0.2;
     case 'horloge': return gel === 'eten' || gel === 'feest' ? 1.3 : 0.6;
     case 'tas': return gel === 'werk' || gel === 'school' ? 1.1 : heeftJas ? 0.3 : 0;
@@ -240,7 +241,7 @@ export function watOntbreekt(items, gel, w) {
     const heb = items.filter(i => i.cat === c), juist = heb.filter(i => i.gelegenheden?.includes(gel)), goed = juist.filter(i => weerOk(i, w));
     if (goed.length) continue;
     const naam = { boven: 'bovenstuk', broek: 'broek', schoen: 'schoenen' }[c], geen = c === 'schoen' ? 'geen schoenen' : `geen ${naam}`;
-    uit.push({ soort: 'mist', tekst: !heb.length ? `Er zitten nog ${geen} in je kast.`
+    uit.push({ soort: 'mist', tekst: !heb.length ? `Er ${c === 'schoen' ? 'zitten' : 'zit'} nog ${geen} in je kast.`
       : !juist.length ? `Je hebt ${geen} ${voor}. Pas bij een kledingstuk de gelegenheden aan of voeg iets toe.`
       : `Je hebt ${geen} ${voor} die ${c === 'schoen' ? 'geschikt zijn' : 'geschikt is'} bij ${w.temp} graden${w.regen ? ' en regen' : ''}.` });
   }
