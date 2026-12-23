@@ -10,7 +10,7 @@ const UITLEG = {
 const MATEN = { klein: 14, midden: 30, groot: 60 }; // dikte op het scherm, dus ingezoomd werk je fijner
 
 /** Geeft { cut, thumb, verh, kleuren, masker, eigen } of null als je stopt zonder te bewaren. */
-export function openKnippen(orig, bewaard) {
+export function openKnippen(orig, bewaard, { nieuw = false } = {}) {
   return new Promise(klaar => {
     let uit = null, dicht = false;
     const d = venster('<div class="podium"><p class="bezig">Foto voorbereiden</p></div><div class="gereedschap"></div>', { soort: 'vol', titel: 'Zelf uitknippen', dicht: () => { dicht = true; for (const c of [foto, M, R, D]) if (c) c.width = c.height = 0; klaar(uit); } });
@@ -161,11 +161,11 @@ export function openKnippen(orig, bewaard) {
     async function bewaar() {
       bezig = true; balkje();
       try {
-        const mijn = alfa(), r = await knipMetMasker(foto, mijn, zone);
+        const mijn = alfa(), r = await knipMetMasker(foto, mijn, zone, nieuw);
         if (r.mislukt) { toast('Er blijft bijna niets over. Haal eerst een deel terug.'); return; }
         uit = r;
         // Voor wie zijn eigen lijn toch beter vindt: dezelfde uitsnede zonder dat de app de randen aanpast.
-        if (zone.some(v => v)) uit.eigen = async () => { const f = await werkdoek(orig), e = await knipMetMasker(f, mijn, new Uint8Array(mijn.length)); stopKnipper(); return e; };
+        if (zone.some(v => v)) uit.eigen = async () => { const f = await werkdoek(orig), e = await knipMetMasker(f, mijn, new Uint8Array(mijn.length), nieuw); stopKnipper(); return e; };
         gewijzigd = false; echt();
       } catch (e) { console.warn(e); toast('Dat lukte niet. Probeer het nog eens.'); }
       finally { bezig = false; stopKnipper(); if (!dicht) balkje(); }

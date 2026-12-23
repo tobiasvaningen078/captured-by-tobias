@@ -1,7 +1,7 @@
 // "Maak netter": Google maakt een gladde webshopfoto, jij vergelijkt en kiest. Je eigen foto's blijven bewaard.
 import { AiFout } from './ai.js';
 import { leesSleutel, zetSleutel, wisSleutel, verbruik, bewerk } from './google.js';
-import { voorAi, knipUit, stopKnipper, alsBlob, gemKleur } from './foto.js';
+import { voorAi, knipEgaal, stopKnipper, alsBlob, gemKleur } from './foto.js';
 import { leesTegoed, tegoedTekst, openTegoed } from './tegoed.js';
 import { openKnippen } from './knippen.js';
 import { sub, pasvorm, heeftPasvorm } from './data.js';
@@ -18,11 +18,9 @@ export function kleurVerschil(a, b) {
 
 function opdracht(v, kleur, tip) {
   const schoen = v.cat === 'schoen', acc = v.cat === 'acc', plat = !schoen && !acc;
-  // Een lichte achtergrond bij donkere kleding en andersom, zodat het uitknippen daarna goed gaat.
-  const grond = kleur?.lab[0] > 72 ? 'plain, even medium grey (#7d7d7d)' : 'plain, even light grey (#e4e4e1)';
   return `Edit this photo into a clean web shop product photo of exactly the same item${v.sub ? ` (Dutch: "${sub(v).naam}")` : ''}.
-${plat ? 'Lay it straight and symmetrical, seen from the front, as a neat flat lay without a person, mannequin or hanger. Iron out all creases and folds.' : schoen ? 'Show the same pair, neat and straight, from a similar angle. Remove dirt from the background, not the design of the shoes.' : 'Show it neat and straight, from a similar angle.'}
-Show the whole item, centred, with some space around it, on a ${grond} background. No shadow on the background, no other objects, no added text.
+${plat ? 'Lay it straight and symmetrical as a neat flat lay, seen straight from above, without a person, mannequin or hanger. Show the same side as in the photo: if the photo shows the back, show the back. Iron it: remove all creases and folds.' + (v.cat === 'broek' ? ' Lay the legs straight down next to each other, not spread apart.' : '') : schoen ? 'Show the same pair, neat and straight, from a similar angle. Remove dirt from the background, not the design of the shoes.' : 'Show it neat and straight, from a similar angle.'}
+Show the whole item, centred, with some space around it, on a completely plain, even grey background of exactly ${kleur?.grond || '#e4e4e1'}, the same everywhere. No shadow on the background, no other objects, no added text.
 It must stay recognisably the same item. Do not change the colour, fabric, texture, washes, pattern, print, logos, text, buttons, seams, pockets, cords, collar, or the length and width of any part. Do not add or remove details. If something is unclear in the photo, keep it plain instead of inventing it.${kleur ? `
 The average colour of the item in the photo is ${hex(kleur)}. Keep that colour and the same lightness.` : ''}${heeftPasvorm(v.cat) && v.sub && v.pasvorm !== 'normaal' ? `
 The fit is ${{ strak: 'slim', ruim: 'loose', baggy: 'baggy and wide' }[v.pasvorm] || 'regular'}. Keep that shape.` : ''}${tip ? `
@@ -35,7 +33,7 @@ const PRIVACY = `<p class="hint privacy">Bij elke poging gaan de foto van dit kl
 
 /** v: gegevens uit het formulier, bron: { foto, geknipt }. Geeft { net, thumb, verh } of null. */
 export async function openNetter(v, bron) {
-  let sleutel = await leesSleutel(), uit = null, bezig = false, fout = '', tip = '', nieuw = null, rauw = null, verschil = '', instel = false, stop = null;
+  let sleutel = await leesSleutel(), uit = null, bezig = false, fout = '', tip = '', nieuw = null, rauw = null, masker = null, verschil = '', instel = false, stop = null;
   const kleur = bron.geknipt ? await gemKleur(bron.foto) : null, urls = [];
   const url = f => { const u = URL.createObjectURL(alsBlob(f)); urls.push(u); return u; }, oud = url(bron.foto);
   return new Promise(klaar => {
@@ -59,14 +57,15 @@ export async function openNetter(v, bron) {
         ${bezig ? `<p class="denkt" role="status">${bezig}</p>` : ''}${fout ? `<p class="let" role="alert">${esc(fout)}</p>` : ''}
         ${rauw && !nieuw && !bezig ? '<button type="button" class="knop vol" data-n="knip">Knip de nette foto zelf uit</button>' : ''}
         ${nieuw && !bezig ? `<p class="let">${verschil ? `<b>Let op: de nette foto is ${verschil} dan je eigen foto.</b> ` : ''}Vergelijk ook het logo, de print, de knopen en de vorm. AI kan details veranderen.</p>
-          <div class="knoppen"><button type="button" class="knop vol" data-n="neem">Gebruik de nette foto</button><button type="button" class="knop" data-sluit>Houd mijn eigen foto</button></div>` : ''}
+          <div class="knoppen"><button type="button" class="knop vol" data-n="neem">Gebruik de nette foto</button><button type="button" class="knop" data-sluit>Houd mijn eigen foto</button></div>
+          <button type="button" class="tekst" data-n="knip">Knip de nette foto zelf bij, gratis</button>` : ''}
         ${bezig ? '' : `<label>${nieuw ? 'Klopt er iets niet? Schrijf wat er anders moet' : 'Waar moet hij op letten?'} <span class="zacht">niet verplicht</span><textarea name="tip" rows="2" maxlength="300" placeholder="Bijvoorbeeld: de broek is grijsblauw en heeft wijde pijpen">${esc(tip)}</textarea></label>
           <div class="knoppen"><button type="button" class="knop ${nieuw || rauw ? '' : 'vol'}" data-n="maak">${nieuw || rauw ? 'Probeer opnieuw' : 'Maak netter'}</button></div><p class="hint kosten">Kost ${KOSTEN}${nieuw || rauw ? ' per poging' : ''}.${saldo && !saldo.laag ? ' ' + tegoedTekst(saldo) : ''}</p>
           ${saldo?.laag ? `<p class="let saldo">${tegoedTekst(saldo)}</p>` : ''}${saldo?.laag || !saldo ? `<button type="button" class="tekst" data-n="saldo">${saldo ? 'Werk mijn tegoed bij' : 'Waarschuw me als mijn tegoed bijna op is'}</button>` : ''}${PRIVACY}
           <button type="button" class="tekst" data-n="instel">Sleutel en tegoed</button>`}`;
     }
     async function neem(r) {
-      nieuw = r; nieuwUrl = url(r.cut); rauw = null;
+      nieuw = r; nieuwUrl = url(r.cut); masker = r.masker;
       verschil = kleur ? kleurVerschil(kleur, await gemKleur(r.cut)) : '';
     }
     async function maak() {
@@ -78,9 +77,9 @@ export async function openNetter(v, bron) {
         const r = await bewerk(await voorAi(bron.foto, 0.93), opdracht(v, kleur, tip.trim()), stop.signal);
         if (!d.open) return;
         bezig = 'De nette foto wordt uitgeknipt.'; await teken();
-        let k; try { k = await knipUit(r); } catch (e) { if (e.message === 'NET') console.warn(e); k = { mislukt: true }; } finally { stopKnipper(); }
+        let k; try { k = await knipEgaal(r, v.cat === 'acc'); } catch (e) { if (e.message === 'NET') console.warn(e); k = { mislukt: true }; } finally { stopKnipper(); }
         if (!d.open) return;
-        if (k.mislukt) { nieuw = null; rauw = r; fout = 'De nette foto is gemaakt, maar het uitknippen lukte niet. Knip hem zelf uit, dat kost niets extra.'; } else await neem(k);
+        if (k.mislukt) { nieuw = null; rauw = r; masker = null; fout = 'De nette foto is gemaakt, maar het uitknippen lukte niet. Knip hem zelf uit, dat kost niets extra.'; } else { rauw = r; await neem(k); }
       } catch (e) { if (!(e instanceof AiFout)) console.warn(e); fout = e instanceof AiFout ? e.message : 'Dat lukte niet. Probeer het nog eens.'; }
       finally { bezig = false; stop = null; if (d.open) { await teken(); el.scrollTop = 0; } }
     }
@@ -100,7 +99,7 @@ export async function openNetter(v, bron) {
       if (n === 'instel' || n === 'terug') { instel = n === 'instel'; await teken(); el.scrollTop = 0; }
       if (n === 'wis' && await vraag('Sleutel verwijderen?', 'Maak netter werkt dan niet meer op dit toestel. Je foto\'s blijven staan.', 'Verwijder', { gevaar: true })) { await wisSleutel(); sleutel = ''; instel = false; await teken(); el.scrollTop = 0; }
       if (n === 'neem') { uit = { net: nieuw.cut, thumb: nieuw.thumb, verh: nieuw.verh }; d.sluit(); }
-      if (n === 'knip') { const r = await openKnippen(rauw, null); if (r) { await neem(r); fout = ''; await teken(); el.scrollTop = 0; } }
+      if (n === 'knip') { const r = await openKnippen(rauw, masker, { nieuw: true }); if (r) { await neem(r); fout = ''; await teken(); el.scrollTop = 0; } }
     });
     // Tijdens het wachten niet per ongeluk sluiten: de poging is dan al betaald.
     const echt = d.sluit; let vraagt = false;

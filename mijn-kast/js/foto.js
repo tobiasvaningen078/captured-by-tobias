@@ -82,9 +82,9 @@ export async function vindMasker(c) {
   return r.mislukt ? null : new Uint8ClampedArray(r.a);
 }
 // zone zegt per pixel waar je zelf hebt geknipt: alleen daar worden de randen netter gemaakt.
-export async function knipMetMasker(c, a, zone) {
+export async function knipMetMasker(c, a, zone, nieuw) {
   const d = pixels(c), kopie = a.slice(), z = zone.slice(), b = d.width, h = d.height;
-  const r = await opdracht({ doel: 'afwerken', px: d.data.buffer, a: kopie.buffer, zone: z.buffer, b, h, kleuren: palet() }, [d.data.buffer, kopie.buffer, z.buffer]);
+  const r = await opdracht({ doel: 'afwerken', px: d.data.buffer, a: kopie.buffer, zone: z.buffer, b, h, kleuren: palet(), nieuw }, [d.data.buffer, kopie.buffer, z.buffer]);
   if (r.mislukt) return r;
   return { ...await afmaken(r), masker: await maskerBestand(new Uint8ClampedArray(r.a), b, h) };
 }
@@ -102,15 +102,25 @@ export async function voorAi(foto, q = 0.85) {
   leeg(c);
   return data;
 }
-/** De gemiddelde kleur van een uitgeknipte foto, als rgb en als Lab (zoals je oog verschillen ziet). */
+function naarLab(kleur) {
+  const [r, g, b] = kleur.map(x => (x /= 255) > 0.04045 ? ((x + 0.055) / 1.055) ** 2.4 : x / 12.92);
+  const [x, y, z] = [(0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505, 0.2126 * r + 0.7152 * g + 0.0722 * b, (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089].map(t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+const GRONDEN = ['#e4e4e1', '#8c8c8c', '#3f3f3f'].map(hex => ({ hex, lab: naarLab([1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))) }));
+/** De gemiddelde kleur van een uitgeknipte foto, als rgb en als Lab (zoals je oog verschillen ziet).
+ *  grond is de grijstint die in het kledingstuk het minst voorkomt, zodat het uitknippen daarna goed gaat. */
 export async function gemKleur(foto) {
-  const img = await laadBeeld(alsBlob(foto)), c = schaal(img, img.naturalWidth, img.naturalHeight, 200), d = pixels(c).data, som = [0, 0, 0];
+  const img = await laadBeeld(alsBlob(foto)), c = schaal(img, img.naturalWidth, img.naturalHeight, 200), d = pixels(c).data, som = [0, 0, 0], lijkt = GRONDEN.map(() => 0);
   leeg(c);
   let n = 0;
-  for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 250) { n++; for (let k = 0; k < 3; k++) som[k] += d[i + k]; }
-  const rgb = som.map(x => x / (n || 1)), [r, g, b] = rgb.map(x => (x /= 255) > 0.04045 ? ((x + 0.055) / 1.055) ** 2.4 : x / 12.92);
-  const [x, y, z] = [(0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505, 0.2126 * r + 0.7152 * g + 0.0722 * b, (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089].map(t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
-  return { rgb, lab: [116 * y - 16, 500 * (x - y), 200 * (y - z)] };
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 250) {
+    const p = [d[i], d[i + 1], d[i + 2]], l = naarLab(p); n++;
+    for (let k = 0; k < 3; k++) som[k] += p[k];
+    GRONDEN.forEach((g, k) => { if (Math.hypot(...g.lab.map((v, j) => v - l[j])) < 20) lijkt[k]++; });
+  }
+  const rgb = som.map(x => x / (n || 1)), min = Math.min(...lijkt);
+  return { rgb, lab: naarLab(rgb), grond: GRONDEN[lijkt.findIndex(x => x <= min + n * 0.01)].hex };
 }
 async function maskerBestand(a, b, h) {
   const c = doek(b, h), d = new ImageData(b, h);
@@ -132,6 +142,14 @@ export async function knipUit(orig) {
   const c = await werkdoek(orig), d = pixels(c);
   leeg(c);
   return afmaken(await opdracht({ doel: 'alles', px: d.data.buffer, b: d.width, h: d.height, kleuren: palet() }, [d.data.buffer]));
+}
+
+/** Voor de foto's van "Maak netter": die hebben een effen achtergrond, dus dat kan preciezer. */
+export async function knipEgaal(foto, gaten) {
+  const c = await werkdoek(foto), d = pixels(c), b = d.width, h = d.height;
+  leeg(c);
+  const r = await opdracht({ doel: 'egaal', px: d.data.buffer, b, h, gaten, kleuren: palet() }, [d.data.buffer]);
+  return r.mislukt ? r : { ...await afmaken(r), masker: await maskerBestand(new Uint8ClampedArray(r.a), b, h) };
 }
 
 async function afmaken(uit) {

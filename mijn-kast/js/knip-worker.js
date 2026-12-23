@@ -1,7 +1,7 @@
 /* Knipt een kledingstuk uit, op het toestel zelf. Draait apart van het scherm,
    zodat de app blijft reageren en het geheugen daarna helemaal vrijkomt. */
-/* global ort, netteRand, netteAuto */
-importScripts('rand.js');
+/* global ort, netteRand, netteAuto, egaal */
+importScripts('rand.js', 'egaal.js');
 
 const N = 320;
 let sessie;
@@ -28,9 +28,10 @@ self.onmessage = async e => {
       const uit = netteRand(Float32Array.from(new Uint8ClampedArray(a), v => v / 255), new Uint8Array(zone), beeld, b, h), terug = Uint8ClampedArray.from(uit, v => v * 255).buffer;
       return self.postMessage({ nr, a: terug }, [terug]);
     }
-    const m = doel === 'afwerken' ? { a: netteRand(Float32Array.from(new Uint8ClampedArray(a), v => v / 255), new Uint8Array(zone), beeld, b, h) } : await masker(await laad(), beeld, b, h);
-    const uit = m.mislukt ? m : doel === 'masker' ? { a: Uint8ClampedArray.from(m.a, v => v * 255).buffer } : afwerken(beeld, m.a, b, h, kleuren);
-    if (doel === 'afwerken' && !uit.mislukt) uit.a = Uint8ClampedArray.from(m.a, v => v * 255).buffer;
+    const vlak = doel === 'egaal' && egaal(beeld, b, h, e.data.gaten);
+    const m = vlak ? { a: vlak } : doel === 'afwerken' ? { a: netteRand(Float32Array.from(new Uint8ClampedArray(a), v => v / 255), new Uint8Array(zone), beeld, b, h) } : await masker(await laad(), beeld, b, h);
+    const uit = m.mislukt ? m : doel === 'masker' ? { a: Uint8ClampedArray.from(m.a, v => v * 255).buffer } : afwerken(beeld, m.a, b, h, kleuren, doel === 'egaal' || e.data.nieuw);
+    if ((doel === 'afwerken' || doel === 'egaal') && !uit.mislukt) uit.a = Uint8ClampedArray.from(m.a, v => v * 255).buffer;
     self.postMessage({ nr, ...uit }, [uit.px, uit.a].filter(Boolean));
   } catch (err) {
     self.postMessage({ nr, fout: String(err && err.message || err) });
@@ -65,14 +66,14 @@ async function masker(s, px, b, h) {
   return { a: netteAuto(verfijn(ruw, px, b, h), px, b, h) };
 }
 
-function afwerken(px, a, b, h, palet) {
+function afwerken(px, a, b, h, palet, zoalsHetIs) {
   // 4. Belichting: is de hele foto te donker, dan alles evenveel lichter. Rood, groen en blauw
   //    krijgen dezelfde factor, daardoor verandert de kleur zelf niet.
   const hist = new Uint32Array(256);
   for (let i = 0; i < px.length; i += 16) hist[Math.max(px[i], px[i + 1], px[i + 2])]++;
   let nog = px.length / 16 * 0.02, p98 = 255;
   while (p98 > 0 && (nog -= hist[p98]) > 0) p98--;
-  const winst = Math.min(1.25, Math.max(1, 238 / Math.max(p98, 1)));
+  const winst = zoalsHetIs ? 1 : Math.min(1.25, Math.max(1, 238 / Math.max(p98, 1)));
 
   // 5. Bijsnijden met een kleine rand.
   let x0 = b, x1 = -1, y0 = h, y1 = -1;
