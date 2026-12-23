@@ -93,14 +93,24 @@ export async function zoekRanden(c, a) {
   const r = await opdracht({ doel: 'rand', px: d.data.buffer, a: kopie.buffer, zone: z.buffer, b: d.width, h: d.height }, [d.data.buffer, kopie.buffer, z.buffer]);
   return new Uint8ClampedArray(r.a);
 }
-/** Kleine JPEG op een effen grijze achtergrond, als base64, om naar Claude te sturen. */
-export async function voorAi(foto) {
+/** Kleine JPEG op een effen grijze achtergrond, als base64, om naar Claude of Google te sturen. */
+export async function voorAi(foto, q = 0.85) {
   const b = await laadBeeld(alsBlob(foto)), bb = b.naturalWidth || b.width, bh = b.naturalHeight || b.height, k = Math.min(1, 800 / Math.max(bb, bh));
   const c = doek(Math.round(bb * k), Math.round(bh * k)), x = c.getContext('2d');
   x.fillStyle = '#d5d5d2'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
-  const data = c.toDataURL('image/jpeg', 0.85).split(',')[1];
+  const data = c.toDataURL('image/jpeg', q).split(',')[1];
   leeg(c);
   return data;
+}
+/** De gemiddelde kleur van een uitgeknipte foto, als rgb en als Lab (zoals je oog verschillen ziet). */
+export async function gemKleur(foto) {
+  const img = await laadBeeld(alsBlob(foto)), c = schaal(img, img.naturalWidth, img.naturalHeight, 200), d = pixels(c).data, som = [0, 0, 0];
+  leeg(c);
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 250) { n++; for (let k = 0; k < 3; k++) som[k] += d[i + k]; }
+  const rgb = som.map(x => x / (n || 1)), [r, g, b] = rgb.map(x => (x /= 255) > 0.04045 ? ((x + 0.055) / 1.055) ** 2.4 : x / 12.92);
+  const [x, y, z] = [(0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505, 0.2126 * r + 0.7152 * g + 0.0722 * b, (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089].map(t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  return { rgb, lab: [116 * y - 16, 500 * (x - y), 200 * (y - z)] };
 }
 async function maskerBestand(a, b, h) {
   const c = doek(b, h), d = new ImageData(b, h);

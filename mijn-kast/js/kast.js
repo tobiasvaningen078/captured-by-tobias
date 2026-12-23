@@ -16,7 +16,7 @@ const datum = t => new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', mon
 export const naam = i => sub(i)?.naam || 'Kledingstuk';
 export const omschrijving = i => [kleur(i.kleuren?.[0])?.naam, heeftPasvorm(i.cat) && pasvorm(i)?.id !== 'normaal' && pasvorm(i)?.naam.toLowerCase(), i.patroon !== 'effen' && patroon(i.patroon)?.naam.toLowerCase(), i.merk].filter(Boolean).join(', ');
 export const tegel = (i, doe = 'open') => `<button type="button" class="tegel" data-doe="${doe}" data-id="${i.id}">
-  <span class="vlak ${i.beeld === 'cut' ? 'vrij' : ''}"><img data-id="${i.id}" data-soort="thumb" alt="">${i.voorbeeld ? '<em>Voorbeeld</em>' : ''}</span>
+  <span class="vlak ${i.beeld === 'orig' ? '' : 'vrij'}"><img data-id="${i.id}" data-soort="thumb" alt="">${i.voorbeeld ? '<em>Voorbeeld</em>' : ''}</span>
   <b>${esc(naam(i))}</b><small>${esc(omschrijving(i))}</small></button>`;
 
 export async function begin(sectie) {
@@ -136,7 +136,7 @@ async function openBeheer() {
       <button type="button" class="knop" data-b="terug" ${bezig ? 'disabled' : ''}>Kies een back-upbestand</button><input type="file" accept=".zip,application/zip" hidden>
       <h3>Voorbeeldkleding</h3><p>${vb ? 'Er staat getekende voorbeeldkleding in je kast.' : 'Er staat geen voorbeeldkleding in je kast.'}</p>
       <button type="button" class="knop" data-b="${vb ? 'wis' : 'laad'}">${vb ? 'Verwijder alle voorbeelden' : 'Zet voorbeelden in mijn kast'}</button>
-      <h3>Privacy</h3><p>Je kleding en foto's staan alleen op dit toestel. Alleen voor het weer gaat je plaats of locatie naar de weerdienst Open-Meteo. ${ruimte}</p>`;
+      <h3>Privacy</h3><p>Je kleding en foto's staan alleen op dit toestel. Voor het weer gaat je plaats of locatie naar de weerdienst Open-Meteo. Gebruik je de stylist of Vul in met AI, dan gaan je kledinglijst of de foto van dat kledingstuk naar Claude. Gebruik je Maak netter, dan gaat de foto van dat kledingstuk naar Google. ${ruimte}</p>`;
   };
   doel.addEventListener('click', async e => {
     const b = e.target.closest('[data-b]')?.dataset.b; if (!b || bezig) return;

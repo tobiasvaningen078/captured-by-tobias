@@ -67,7 +67,7 @@ function scherm() {
 
 function kaart(o, n) {
   const v = vol(o);
-  return `<article class="outfit t${n % 3}"><div class="collage" style="aspect-ratio:100/${HOOGTE}">${leg(v, n % 2 === 1).map(p => `<button type="button" class="${v[p.plek].beeld === 'cut' ? '' : 'foto'}" style="left:${p.l}%;top:${p.t / HOOGTE * 100}%;width:${p.w}%;height:${p.h / HOOGTE * 100}%;z-index:${p.z}" data-doe="vervang" data-n="${n}" data-p="${p.plek}" aria-label="Vervang ${esc(naam(v[p.plek]))}"><img data-id="${v[p.plek].id}" data-soort="${v[p.plek].beeld}" alt=""></button>`).join('')}</div>
+  return `<article class="outfit t${n % 3}"><div class="collage" style="aspect-ratio:100/${HOOGTE}">${leg(v, n % 2 === 1).map(p => `<button type="button" class="${v[p.plek].beeld === 'orig' ? 'foto' : ''}" style="left:${p.l}%;top:${p.t / HOOGTE * 100}%;width:${p.w}%;height:${p.h / HOOGTE * 100}%;z-index:${p.z}" data-doe="vervang" data-n="${n}" data-p="${p.plek}" aria-label="Vervang ${esc(naam(v[p.plek]))}"><img data-id="${v[p.plek].id}" data-soort="${v[p.plek].beeld}" alt=""></button>`).join('')}</div>
     <div class="bij"><p class="zin">${esc(o.zin)}</p><ul>${PLEKKEN.filter(p => v[p]).map(p => `<li><span><b>${esc(naam(v[p]))}</b> <small>${esc(omschrijving(v[p]))}</small></span><button type="button" class="tekst" data-doe="vervang" data-n="${n}" data-p="${p}" aria-label="Vervang ${esc(naam(v[p]))}">Vervang</button></li>`).join('')}</ul>${aiAan() ? `<button type="button" class="tekst" data-doe="stylist" data-n="${n}">Vraag de stylist</button>` : ''}</div></article>`;
 }
 

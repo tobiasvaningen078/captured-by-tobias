@@ -5,6 +5,7 @@ import { knipUit, stopKnipper, maakThumb, draai, alsBlob, voorAi } from './foto.
 import { herlaad, inTeVullen, vergeetFoto, staat } from './store.js';
 import { rij } from './wachtrij.js';
 import { openKnippen } from './knippen.js';
+import { openNetter } from './netter.js';
 import { aiAan, AiFout } from './ai.js';
 import { leesFoto } from './kenner.js';
 import { esc, $, chips, venster, vraag, toast } from './ui.js';
@@ -35,21 +36,25 @@ export async function openFormulier(id, { reeks = false } = {}) {
   const d = venster('<div class="form"></div>', { soort: 'vol', titel: nieuw ? 'Vul de gegevens in' : 'Kledingstuk', dicht: () => { url && URL.revokeObjectURL(url); } });
   const el = $('.form', d);
   const heeftCut = !!(await db.leesFoto(id + '/cut'));
-  let cutEr = heeftCut;
+  let cutEr = heeftCut, netEr = !!(await db.leesFoto(id + '/net'));
+  const eigenFoto = () => v.beeld === 'net' ? (cutEr ? 'cut' : 'orig') : v.beeld;
 
   function teken() {
     const c = v.cat && categorie(v.cat), over = inTeVullen().filter(i => i.id !== id).length;
     const kort = KLEUREN.find(k => k.id === v.kleuren[0])?.naam;
     el.innerHTML = `
-      <div class="fotovak"><img alt="Foto van het kledingstuk" ${url ? `src="${url}"` : ''} class="${v.beeld === 'cut' ? 'vrij' : ''}">${bezig ? `<p class="bezig">${bezig}</p>` : ''}</div>
+      <div class="fotovak"><img alt="Foto van het kledingstuk" ${url ? `src="${url}"` : ''} class="${v.beeld === 'orig' ? '' : 'vrij'}">${bezig ? `<p class="bezig">${bezig}</p>` : ''}</div>
       ${mislukt && v.beeld === 'orig' ? '<p class="let">Het uitknippen is bij deze foto niet gelukt. Knip hem zelf uit, of gebruik de originele foto.</p><button type="button" class="knop zelfknip" data-doe="zelf">Knip zelf uit</button>' : ''}
       ${bron.voorbeeld ? '<p class="let">Dit is een getekend voorbeeld, geen echt kledingstuk.</p>' : ''}
       <div class="fotoknoppen">
-        ${bron.voorbeeld || (mislukt && v.beeld === 'orig') ? '' : `<button type="button" class="tekst" data-doe="zelf">${cutEr ? 'Knip zelf bij' : 'Knip zelf uit'}</button>`}
+        ${bron.voorbeeld ? '' : `<button type="button" class="tekst" data-doe="netter">${v.beeld === 'net' ? 'Maak opnieuw netter' : 'Maak netter'}</button>`}
+        ${netEr && v.beeld !== 'net' ? '<button type="button" class="tekst" data-doe="net">Gebruik nette foto</button>' : ''}
+        ${bron.voorbeeld || v.beeld === 'net' || (mislukt && v.beeld === 'orig') ? '' : `<button type="button" class="tekst" data-doe="zelf">${cutEr ? 'Knip zelf bij' : 'Knip zelf uit'}</button>`}
         ${eigenLijn && v.beeld === 'cut' ? '<button type="button" class="tekst" data-doe="eigen">Gebruik mijn eigen lijn</button>' : ''}
         <button type="button" class="tekst" data-doe="draai">Kwartslag draaien</button>
         ${bron.voorbeeld ? '' : v.beeld === 'cut' ? '<button type="button" class="tekst" data-doe="orig">Gebruik originele foto</button>'
           : cutEr ? '<button type="button" class="tekst" data-doe="cut">Gebruik uitgeknipte foto</button>'
+          : v.beeld === 'net' ? '<button type="button" class="tekst" data-doe="orig">Gebruik originele foto</button>'
           : '<button type="button" class="tekst" data-doe="knip">Probeer uitknippen opnieuw</button>'}
       </div>
       ${nieuw && aiAan() ? `${aiTekst ? `<p class="let ailet" role="status">${esc(aiTekst)}</p>` : ''}<button type="button" class="knop ${v.sub ? '' : 'vol'} aiknop" data-doe="ai" ${bezig ? 'disabled' : ''}>${bezig === LEZEN ? 'Even geduld' : aiTekst ? 'Laat AI opnieuw kijken' : 'Vul in met AI'}</button>` : ''}
@@ -84,10 +89,10 @@ export async function openFormulier(id, { reeks = false } = {}) {
   // Claude vult de velden in, jij controleert en bewaart. Wat je zelf al koos, blijft staan.
   async function vulIn() {
     if (bezig) return;
-    if (v.beeld === 'orig' && !await vraag('Originele foto sturen?', 'Deze foto is niet uitgeknipt. Alles wat erop staat, ook de achtergrond, gaat dan naar Claude.', 'Stuur de foto', { nee: 'Niet sturen' })) return;
+    if (eigenFoto() === 'orig' && !await vraag('Originele foto sturen?', 'Deze foto is niet uitgeknipt. Alles wat erop staat, ook de achtergrond, gaat dan naar Claude.', 'Stuur de foto', { nee: 'Niet sturen' })) return;
     bezig = LEZEN; teken();
     try {
-      const r = await leesFoto({ data: await voorAi(await lees(v.beeld)), kleuren: bron.voorstel || [] });
+      const r = await leesFoto({ data: await voorAi(await lees(eigenFoto())), kleuren: bron.voorstel || [] });
       if (!d.open) return;
       if (!r.kledingstuk) { aiTekst = 'Op deze foto is geen kledingstuk te herkennen. Vul het zelf in.'; return; }
       if (!zelf.has('sub') && (!zelf.has('cat') || r.cat === v.cat)) { v.cat = r.cat; v.sub = r.sub; }
@@ -107,7 +112,7 @@ export async function openFormulier(id, { reeks = false } = {}) {
     try {
       if (actie === 'draai') {
         bezig = 'Draaien'; eigenLijn = null; teken();
-        for (const s of ['orig', 'cut', 'masker']) { const f = await lees(s); if (f) fotos[s] = await draai(f); }
+        for (const s of ['orig', 'cut', 'masker', 'net']) { const f = await lees(s); if (f) fotos[s] = await draai(f); }
       } else if (actie === 'knip') {
         if (rij.bezig) return toast('Wacht even, er worden nog andere foto\'s uitgeknipt.');
         bezig = 'Uitknippen'; teken();
@@ -123,6 +128,11 @@ export async function openFormulier(id, { reeks = false } = {}) {
         fotos.cut = r.cut; fotos.masker = r.masker; cutEr = true; mislukt = false; v.beeld = 'cut';
         // Een beter uitgeknipte foto geeft ook een beter kleurvoorstel, tenzij je zelf al koos.
         if (nieuw && !zelf.has('kleur') && r.kleuren.length) v.kleuren = r.kleuren;
+      } else if (actie === 'netter') {
+        if (rij.bezig) return toast('Wacht even, er worden nog andere foto\'s uitgeknipt.');
+        const soort = eigenFoto(), r = await openNetter(v, { foto: await lees(soort), geknipt: soort === 'cut' });
+        if (!r) return;
+        fotos.net = r.net; netEr = true; v.beeld = 'net';
       } else v.beeld = actie;
       const t = await maakThumb(await lees(v.beeld));
       fotos.thumb = t.thumb; v.verh = t.verh; dirty = true;

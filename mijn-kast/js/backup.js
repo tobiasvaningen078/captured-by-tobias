@@ -5,7 +5,7 @@ import { eigen } from './store.js';
 const tabel = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
 function crc(u8) { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = tabel[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
 const tekst = new TextEncoder();
-const SOORTEN = ['orig', 'cut', 'thumb', 'masker'];
+const SOORTEN = ['orig', 'cut', 'thumb', 'masker', 'net'];
 
 function kopje(sig, velden) {
   const b = new DataView(new ArrayBuffer(4 + velden.reduce((s, [g]) => s + g, 0))); let p = 4;
