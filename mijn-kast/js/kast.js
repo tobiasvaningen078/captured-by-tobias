@@ -1,5 +1,5 @@
 // Tabblad Kast en het beheer (back-up, voorbeelden).
-import { CATEGORIEEN, KLEUREN, SEIZOENEN, GELEGENHEDEN, PASVORMEN, heeftPasvorm, kleur, sub, patroon, pasvorm } from './data.js';
+import { CATEGORIEEN, KLEUREN, SEIZOENEN, GELEGENHEDEN, PASVORMEN, DRAAG, draagt, heeftPasvorm, kleur, sub, patroon, pasvorm } from './data.js';
 import * as db from './db.js';
 import { staat, klaar, wachtend, inTeVullen, eigen, herlaad, laadFotos, vergeetFoto } from './store.js';
 import { rij, voegToe, start } from './wachtrij.js';
@@ -9,7 +9,7 @@ import { leesTegoed, tegoedTekst, openTegoed } from './tegoed.js';
 import { openFormulier } from './formulier.js';
 import { esc, $, chips, venster, vraag, toast, icoon } from './ui.js';
 
-const f = { cat: 'alles', zoek: '', kleur: '', seizoen: '', gel: '', pas: '' };
+const f = { cat: 'alles', zoek: '', kleur: '', seizoen: '', gel: '', pas: '', draag: '' };
 let el, tip = false;
 const kapot = i => i.knip === 'mislukt' && i.status === 'invullen';
 const datum = t => new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -17,7 +17,7 @@ const datum = t => new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', mon
 export const naam = i => sub(i)?.naam || 'Kledingstuk';
 export const omschrijving = i => [kleur(i.kleuren?.[0])?.naam, heeftPasvorm(i.cat) && pasvorm(i)?.id !== 'normaal' && pasvorm(i)?.naam.toLowerCase(), i.patroon !== 'effen' && patroon(i.patroon)?.naam.toLowerCase(), i.merk].filter(Boolean).join(', ');
 export const tegel = (i, doe = 'open') => `<button type="button" class="tegel" data-doe="${doe}" data-id="${i.id}">
-  <span class="vlak ${i.beeld === 'orig' ? '' : 'vrij'}"><img data-id="${i.id}" data-soort="thumb" alt="">${i.voorbeeld ? '<em>Voorbeeld</em>' : ''}</span>
+  <span class="vlak ${i.beeld === 'orig' ? '' : 'vrij'}"><img data-id="${i.id}" data-soort="thumb" alt="">${i.voorbeeld ? '<em>Voorbeeld</em>' : ''}${draagt(i) === 'gewoon' ? '' : `<em class="merkje ${draagt(i)}">${draagt(i) === 'vaak' ? 'Favoriet' : 'Weinig'}</em>`}</span>
   <b>${esc(naam(i))}</b><small>${esc(omschrijving(i))}</small></button>`;
 
 export async function begin(sectie) {
@@ -28,6 +28,7 @@ export async function begin(sectie) {
     <div class="toevoegen"><button type="button" class="knop vol" data-doe="camera">Maak een foto</button><button type="button" class="knop" data-doe="kies">Kies foto's</button></div>
     <div class="zoekrij"><label class="zoek">${icoon('zoek')}<input type="search" placeholder="Zoek in je kast" aria-label="Zoek in je kast" enterkeyhint="search" autocomplete="off"></label>
       <button type="button" class="rond" data-doe="filter" aria-label="Filter">${icoon('filter')}</button></div>
+    <button type="button" class="tekst markeer" data-doe="markeer" hidden>Markeer favorieten en wat je weinig draagt</button>
     <nav class="catbalk" aria-label="Categorie"></nav>
     <div class="stukken"></div>
     <input type="file" accept="image/*" capture="environment" data-in="camera" hidden>
@@ -65,17 +66,18 @@ const balk = (t, deel, sub) => `<div class="melding" role="status"><p><b>${t}</b
 
 function gefilterd() {
   const z = f.zoek.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return klaar().filter(i => (f.cat === 'alles' || i.cat === f.cat) && (!f.kleur || i.kleuren?.includes(f.kleur)) && (!f.seizoen || i.seizoenen?.includes(f.seizoen)) && (!f.gel || i.gelegenheden?.includes(f.gel)) && (!f.pas || (heeftPasvorm(i.cat) && pasvorm(i)?.id === f.pas))
+  return klaar().filter(i => (f.cat === 'alles' || i.cat === f.cat) && (!f.kleur || i.kleuren?.includes(f.kleur)) && (!f.seizoen || i.seizoenen?.includes(f.seizoen)) && (!f.gel || i.gelegenheden?.includes(f.gel)) && (!f.pas || (heeftPasvorm(i.cat) && pasvorm(i)?.id === f.pas)) && (!f.draag || draagt(i) === f.draag)
     && z.every(w => [naam(i), CATEGORIEEN.find(c => c.id === i.cat)?.naam, ...(i.kleuren || []).map(k => kleur(k)?.naam), patroon(i.patroon)?.naam, heeftPasvorm(i.cat) && pasvorm(i)?.naam, i.materiaal, i.merk, i.maat, i.notitie].join(' ').toLowerCase().includes(w)));
 }
 
 function tekenStukken() {
-  const alle = klaar(), l = gefilterd(), actief = [f.kleur, f.seizoen, f.gel, f.pas].filter(Boolean).length;
+  const alle = klaar(), l = gefilterd(), actief = [f.kleur, f.seizoen, f.gel, f.pas, f.draag].filter(Boolean).length;
   const balkje = $('.catbalk', el), x = balkje.scrollLeft;
   balkje.innerHTML = [{ id: 'alles', naam: 'Alles' }, ...CATEGORIEEN].map(c => { const n = c.id === 'alles' ? alle.length : alle.filter(i => i.cat === c.id).length; return `<button type="button" data-doe="cat" data-w="${c.id}" aria-pressed="${f.cat === c.id}">${c.naam} <span>${n}</span></button>`; }).join('');
   balkje.scrollLeft = x;
   $('[data-doe=filter]', el).classList.toggle('aan', actief > 0);
   $('[data-doe=filter]', el).setAttribute('aria-label', actief ? `Filter, ${actief} actief` : 'Filter');
+  $('.markeer', el).hidden = !alle.length;
   const doel = $('.stukken', el);
   if (!alle.length) doel.innerHTML = `<div class="leeg"><h2>Je kast is nog leeg</h2><p>Leg een kledingstuk plat op een egale ondergrond en maak een foto van bovenaf. De achtergrond verdwijnt vanzelf.</p></div>`;
   else if (!l.length) doel.innerHTML = `<div class="leeg"><h2>Niets gevonden</h2><p>Geen kledingstuk past bij deze keuze.</p><button type="button" class="knop" data-doe="allesweer">Toon alles</button></div>`;
@@ -92,8 +94,9 @@ async function klik(e) {
     case 'camera': case 'kies': if (rij.invoer) return toast('Wacht tot de vorige foto\'s zijn opgeslagen.'); return $(`[data-in=${b.dataset.doe}]`, el).click();
     case 'verder': return start();
     case 'cat': f.cat = b.dataset.w; return tekenStukken();
-    case 'allesweer': Object.assign(f, { cat: 'alles', zoek: '', kleur: '', seizoen: '', gel: '', pas: '' }); $('input[type=search]', el).value = ''; return tekenStukken();
+    case 'allesweer': Object.assign(f, { cat: 'alles', zoek: '', kleur: '', seizoen: '', gel: '', pas: '', draag: '' }); $('input[type=search]', el).value = ''; return tekenStukken();
     case 'filter': return openFilter();
+    case 'markeer': return openMarkeer();
     case 'beheer': return openBeheer();
     case 'tipweg': tip = false; await db.zetMeta('tipGezien', true); return tekenMeldingen();
     case 'saldo': if (await openTegoed()) await tekenMeldingen(); return;
@@ -109,18 +112,47 @@ async function wisVb() {
   await wisVoorbeelden(vb); vb.forEach(i => vergeetFoto(i.id)); await herlaad(); toast('Voorbeelden verwijderd.');
 }
 
+// Je hele kast snel markeren: kies bovenaan wat je aanwijst en tik dan op je kleding. Nog eens tikken haalt het weg.
+function openMarkeer() {
+  let soort = 'vaak', rijBewaar = Promise.resolve(), veranderd = false;
+  const l = klaar(), nu = new Map(l.map(i => [i.id, draagt(i)]));
+  const d = venster('', { soort: 'vol', titel: 'Markeer je kleding', dicht: () => { if (veranderd) rijBewaar.then(herlaad); } }), doel = $('.inhoud', d);
+  d.classList.add('markeren');
+  doel.innerHTML = `<div class="kiezer"></div>${CATEGORIEEN.filter(c => l.some(i => i.cat === c.id)).map(c => `<h3>${c.naam}</h3><div class="raster">${l.filter(i => i.cat === c.id).map(i => tegel({ ...i, draag: 'gewoon' }, 'merk')).join('')}</div>`).join('')}<div class="voet"><button type="button" class="knop vol" data-sluit>Klaar</button></div>`;
+  const t = () => {
+    const n = [...nu.values()].filter(x => x === soort).length;
+    $('.kiezer', doel).innerHTML = `${chips('soort', DRAAG.filter(x => x.id !== 'gewoon'), soort)}<p class="hint" role="status">${soort === 'vaak' ? 'Tik op wat je vaak draagt of extra leuk vindt.' : 'Tik op wat je te weinig draagt. Daar maakt de app outfits mee.'} ${n ? `${n} gekozen.` : ''}</p>`;
+    for (const b of doel.querySelectorAll('.tegel')) {
+      const w = nu.get(b.dataset.id); b.querySelector('.merkje')?.remove();
+      b.setAttribute('aria-pressed', w === soort);
+      if (w !== 'gewoon') b.querySelector('.vlak').insertAdjacentHTML('beforeend', `<em class="merkje ${w}">${w === 'vaak' ? 'Favoriet' : 'Weinig'}</em>`);
+    }
+  };
+  doel.addEventListener('click', e => {
+    const k = e.target.closest('[data-kies]'), b = e.target.closest('.tegel');
+    if (k) soort = k.dataset.w;
+    else if (b) {
+      const id = b.dataset.id, w = nu.get(id) === soort ? 'gewoon' : soort;
+      nu.set(id, w); veranderd = true;
+      rijBewaar = rijBewaar.then(() => db.wijzig(id, { draag: w })).catch(x => { console.warn(x); toast('Bewaren lukte niet. Probeer het nog eens.'); });
+    } else return;
+    t();
+  });
+  t(); laadFotos(doel);
+}
+
 function openFilter() {
   const d = venster('', { titel: 'Filter' }), doel = $('.inhoud', d);
   const t = () => {
     const gebruikt = new Set(klaar().flatMap(i => i.kleuren || []));
     doel.innerHTML = `<fieldset><legend>Kleur</legend><div class="kleuren">${KLEUREN.filter(k => gebruikt.has(k.id)).map(k => `<button type="button" class="kleur" data-kies="kleur" data-w="${k.id}" aria-pressed="${f.kleur === k.id}"><i style="background:${k.hex}" class="${f.kleur === k.id ? 'een' : ''}"></i>${k.naam}</button>`).join('')}</div></fieldset>
-      <fieldset><legend>Seizoen</legend>${chips('seizoen', SEIZOENEN, f.seizoen)}</fieldset><fieldset><legend>Gelegenheid</legend>${chips('gel', GELEGENHEDEN, f.gel)}</fieldset><fieldset><legend>Hoe valt het?</legend>${chips('pas', PASVORMEN, f.pas)}</fieldset>
+      <fieldset><legend>Seizoen</legend>${chips('seizoen', SEIZOENEN, f.seizoen)}</fieldset><fieldset><legend>Gelegenheid</legend>${chips('gel', GELEGENHEDEN, f.gel)}</fieldset><fieldset><legend>Hoe vaak draag je het?</legend>${chips('draag', DRAAG, f.draag)}</fieldset><fieldset><legend>Hoe valt het?</legend>${chips('pas', PASVORMEN, f.pas)}</fieldset>
       <div class="knoppen"><button type="button" class="knop vol" data-sluit>Toon ${gefilterd().length} ${gefilterd().length === 1 ? 'kledingstuk' : 'kledingstukken'}</button><button type="button" class="knop" data-wis>Wis filters</button></div>`;
   };
   doel.addEventListener('click', e => {
     const k = e.target.closest('[data-kies]');
     if (k) f[k.dataset.kies] = f[k.dataset.kies] === k.dataset.w ? '' : k.dataset.w;
-    else if (e.target.closest('[data-wis]')) f.kleur = f.seizoen = f.gel = f.pas = '';
+    else if (e.target.closest('[data-wis]')) f.kleur = f.seizoen = f.gel = f.pas = f.draag = '';
     else return;
     const y = doel.scrollTop; t(); doel.scrollTop = y; tekenStukken();
   });

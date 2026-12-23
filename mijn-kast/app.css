@@ -177,3 +177,10 @@ legend span { margin-left: 8px; }
 .zacht { font-weight: 400; font-size: 14px; color: var(--zacht); } .netter .inhoud { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); } .netter .privacy { margin-top: 0; } .netter .stappen + .sleutel + .privacy { margin-top: 22px; }
 .saldo { margin: 0 0 4px; } .netter .kosten + .tekst { margin-bottom: 14px; }
 .hoek { margin: 24px 0 4px; }
+
+/* Favoriet en weinig gedragen */
+.markeer { margin-top: 10px; }
+.tegel em.merkje { top: auto; bottom: 8px; } .tegel em.vaak { background: var(--olijf); color: #fff; } .tegel em.weinig { background: var(--zand); }
+.kans { margin: 0 0 12px; padding: 12px 16px; background: var(--zand); border-radius: 4px; }
+.markeren .kiezer { position: sticky; top: -4px; z-index: 2; background: var(--papier); margin: 0 calc(var(--rand) * -1); padding: 8px var(--rand) 1px; } .markeren .kiezer .hint { margin: 10px 0; }
+.markeren .tegel[aria-pressed=true] .vlak { box-shadow: inset 0 0 0 3px var(--olijf); } .markeren .voet { margin-top: 28px; }

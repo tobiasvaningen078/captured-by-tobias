@@ -1,5 +1,5 @@
 // Het scherm waarop je de gegevens van een kledingstuk invult of bewerkt.
-import { CATEGORIEEN, KLEUREN, PATRONEN, MATERIALEN, SEIZOENEN, WARMTES, GELEGENHEDEN, PASVORMEN, heeftPasvorm, materiaalBij, categorie, voorinvulling } from './data.js';
+import { CATEGORIEEN, KLEUREN, PATRONEN, MATERIALEN, SEIZOENEN, WARMTES, GELEGENHEDEN, PASVORMEN, DRAAG, heeftPasvorm, materiaalBij, categorie, voorinvulling } from './data.js';
 import * as db from './db.js';
 import { knipUit, stopKnipper, maakThumb, draai, alsBlob, voorAi } from './foto.js';
 import { herlaad, inTeVullen, vergeetFoto, staat } from './store.js';
@@ -20,7 +20,7 @@ export async function openFormulier(id, { reeks = false } = {}) {
   const v = { // het concept: pas bij Bewaar wordt er iets opgeslagen
     cat: bron.cat, sub: bron.sub, kleuren: [...(bron.kleuren || bron.voorstel || [])], patroon: bron.patroon || 'effen', pasvorm: bron.pasvorm || 'normaal',
     materiaal: bron.materiaal || '', seizoenen: [...(bron.seizoenen || [])], warmte: bron.warmte || 0, gelegenheden: [...(bron.gelegenheden || [])],
-    merk: bron.merk || '', maat: bron.maat || '', notitie: bron.notitie || '', regen: !!bron.regen, beeld: bron.beeld, verh: bron.verh,
+    merk: bron.merk || '', maat: bron.maat || '', notitie: bron.notitie || '', regen: !!bron.regen, draag: bron.draag || 'gewoon', beeld: bron.beeld, verh: bron.verh,
   };
   const zelf = new Set(nieuw ? [] : ['warmte', 'gelegenheden', 'seizoenen', 'regen']); // hier heb je zelf voor gekozen
   if (bron.materiaal) zelf.add('materiaal');
@@ -67,6 +67,7 @@ export async function openFormulier(id, { reeks = false } = {}) {
       <fieldset><legend>Patroon</legend>${chips('patroon', PATRONEN, v.patroon)}</fieldset>
       <fieldset><legend>Hoe warm is het?</legend>${chips('warmte', WARMTES, v.warmte)}</fieldset>
       <fieldset><legend>Waarvoor draag je het?</legend>${chips('gelegenheden', GELEGENHEDEN, v.gelegenheden, { meer: true })}</fieldset>
+      <fieldset><legend>Hoe vaak draag je het?</legend>${chips('draag', DRAAG, v.draag)}</fieldset>
       <fieldset><legend>Merk <span>niet verplicht</span></legend>${merken.length ? chips('merk', merken.map(m => ({ id: m, naam: m })), v.merk.trim()) : ''}<input name="merk" value="${esc(v.merk)}" aria-label="Merk" placeholder="Typ een merk" autocomplete="off" autocapitalize="words" enterkeyhint="done"></fieldset>
       <details ${meer ? 'open' : ''}><summary>Meer gegevens <span>niet verplicht</span></summary>
         <fieldset><legend>Seizoen</legend>${chips('seizoenen', SEIZOENEN, v.seizoenen, { meer: true })}</fieldset>

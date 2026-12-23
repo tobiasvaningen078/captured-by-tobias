@@ -1,15 +1,15 @@
 // Tabblad Outfits: gelegenheid, weer en drie outfits.
-import { GELEGENHEDEN, categorie } from './data.js';
+import { GELEGENHEDEN, categorie, draagt } from './data.js';
 import * as db from './db.js';
 import { klaar, laadFotos } from './store.js';
-import { maakOutfits, alternatieven, waarom, sleutel, ids, PLEKKEN } from './regels.js';
+import { maakOutfits, alternatieven, waarom, kans, sleutel, ids, PLEKKEN } from './regels.js';
 import { haalWeer, mijnPlek, zoekPlaats, vandaag } from './weer.js';
 import { leg, HOOGTE } from './collage.js';
 import { naam, omschrijving, tegel } from './kast.js';
 import { aiAan } from './ai.js';
 import { esc, $, chips, venster, toast, icoon } from './ui.js';
 
-let el, s = { gel: 'vrij', weer: null, plek: null, dag: 'vandaag', outfits: [], gezien: [], meldingen: [] }, bezigWeer = false, foutWeer = '', vraagNr = 0;
+let el, s = { gel: 'vrij', weer: null, plek: null, dag: 'vandaag', outfits: [], gezien: [], meldingen: [], kansen: {}, gemerkt: '' }, bezigWeer = false, foutWeer = '', vraagNr = 0;
 const bewaar = () => db.zetMeta('outfits', s);
 
 export async function begin(sectie) {
@@ -25,22 +25,26 @@ export const situatie = () => ({ weer: s.weer && s.weer.voor >= vandaag() ? s.we
 
 const vol = o => { const alle = new Map(klaar().map(i => [i.id, i])); return Object.fromEntries(PLEKKEN.filter(p => o[p]).map(p => [p, alle.get(o[p])])); };
 const heel = o => { const v = vol(o); return PLEKKEN.every(p => !o[p] || v[p]) && v.boven && v.broek && v.schoen; };
+// Verandert er iets aan je markeringen, dan maken we nieuwe outfits.
+const gemerkt = () => klaar().filter(i => draagt(i) !== 'gewoon').map(i => i.id + draagt(i)).sort().join();
 const past = o => Object.entries(vol(o)).every(([p, i]) => i.cat === p && i.gelegenheden.includes(s.gel));
 
 /** Wordt aangeroepen als het tabblad opent en als de kast verandert. */
 export async function teken(open) {
   // De bewaarde voorspelling is van gisteren of ouder dan een uur: opnieuw ophalen.
   if (open && s.plek && s.weer?.bron !== 'zelf' && !bezigWeer && (!s.weer || s.weer.voor < vandaag() || (s.weer.dag === 'morgen' && s.weer.voor === vandaag()) || Date.now() - s.weer.opgehaald > 36e5)) weerOphalen();
-  if (s.weer && (!s.outfits.length || !s.outfits.every(o => heel(o) && past(o)))) maak(false);
+  if (s.weer && (!s.outfits.length || s.gemerkt !== gemerkt() || !s.outfits.every(o => heel(o) && past(o)))) maak(false);
   scherm();
 }
 
 function maak(nieuw) {
   if (!s.weer) return;
   if (!nieuw) s.gezien = [];
-  const r = maakOutfits(klaar(), s.gel, s.weer, { gezien: s.gezien });
+  const r = maakOutfits(klaar(), s.gel, s.weer, { gezien: s.gezien, kansen: s.kansen });
   if (r.op) { s.gezien = []; if (nieuw) toast('Je hebt alle goede combinaties gezien, dus ik begin opnieuw.'); }
   s.outfits = r.outfits; s.meldingen = r.meldingen;
+  s.gemerkt = gemerkt();
+  for (const i of r.outfits.flatMap(o => Object.values(vol(o)))) if (draagt(i) === 'weinig') s.kansen[i.id] = (s.kansen[i.id] || 0) + 1;
   s.gezien = [...s.gezien, ...r.outfits.map(sleutel)].slice(-300);
   bewaar();
 }
@@ -68,7 +72,7 @@ function scherm() {
 function kaart(o, n) {
   const v = vol(o);
   return `<article class="outfit t${n % 3}"><div class="collage" style="aspect-ratio:100/${HOOGTE}">${leg(v, n % 2 === 1).map(p => `<button type="button" class="${v[p.plek].beeld === 'orig' ? 'foto' : ''}" style="left:${p.l}%;top:${p.t / HOOGTE * 100}%;width:${p.w}%;height:${p.h / HOOGTE * 100}%;z-index:${p.z}" data-doe="vervang" data-n="${n}" data-p="${p.plek}" aria-label="Vervang ${esc(naam(v[p.plek]))}"><img data-id="${v[p.plek].id}" data-soort="${v[p.plek].beeld}" alt=""></button>`).join('')}</div>
-    <div class="bij"><p class="zin">${esc(o.zin)}</p><ul>${PLEKKEN.filter(p => v[p]).map(p => `<li><span><b>${esc(naam(v[p]))}</b> <small>${esc(omschrijving(v[p]))}</small></span><button type="button" class="tekst" data-doe="vervang" data-n="${n}" data-p="${p}" aria-label="Vervang ${esc(naam(v[p]))}">Vervang</button></li>`).join('')}</ul>${aiAan() ? `<button type="button" class="tekst" data-doe="stylist" data-n="${n}">Vraag de stylist</button>` : ''}</div></article>`;
+    <div class="bij"><p class="zin">${esc(o.zin)}</p>${kans(v) ? `<p class="kans">${esc(kans(v))}</p>` : ''}<ul>${PLEKKEN.filter(p => v[p]).map(p => `<li><span><b>${esc(naam(v[p]))}</b> <small>${esc(omschrijving(v[p]))}</small></span><button type="button" class="tekst" data-doe="vervang" data-n="${n}" data-p="${p}" aria-label="Vervang ${esc(naam(v[p]))}">Vervang</button></li>`).join('')}</ul>${aiAan() ? `<button type="button" class="tekst" data-doe="stylist" data-n="${n}">Vraag de stylist</button>` : ''}</div></article>`;
 }
 
 function klik(e) {

@@ -1,4 +1,5 @@
 // Tabblad Stylist: sleutel instellen, chatten en "Wat mis ik?".
+import { draagt } from './data.js';
 import * as db from './db.js';
 import { klaar, staat, laadFotos } from './store.js';
 import { aiAan, sleutelEind, zetSleutel, wisSleutel, verbruik, AiFout } from './ai.js';
@@ -70,7 +71,7 @@ export function teken() {
     <div class="gesprek">${gesprek.map((b, k) => b.wie === 'ik' ? `<p class="ik">${esc(b.tekst)}</p>` : `<div class="stylist" data-k="${k}">${b.tekst.split(/\n+/).map(t => `<p>${esc(t)}</p>`).join('')}${(b.outfits || []).map((o, m) => plaatje(o, m % 2 === 1)).join('')}</div>`).join('')}
       ${bezig ? '<p class="denkt" role="status">De stylist kijkt in je kast</p>' : ''}${fout ? `<p class="let" role="alert">${esc(fout)}</p>` : ''}</div>
     ${outfit ? `<div class="gekozen"><div class="kleintjes">${PLEKKEN.filter(p => outfit[p]).map(p => `<img data-id="${outfit[p]}" data-soort="thumb" alt="${esc(naam(zoek(outfit[p])))}">`).join('')}</div><span>We praten over deze outfit.</span><button type="button" class="tekst" data-doe="los">Laat los</button></div>` : ''}
-    ${!bezig && (outfit || !gesprek.length) ? `<div class="chips voorzet">${(outfit ? OVEROUTFIT : VRAGEN).map(v => `<button type="button" class="chip" data-doe="voorzet">${v}</button>`).join('')}</div>` : ''}
+    ${!bezig && (outfit || !gesprek.length) ? `<div class="chips voorzet">${(outfit ? OVEROUTFIT : echt().some(i => draagt(i) === 'weinig') ? [...VRAGEN, 'Hoe draag ik wat ik weinig draag?'] : VRAGEN).map(v => `<button type="button" class="chip" data-doe="voorzet">${v}</button>`).join('')}</div>` : ''}
     <form class="vraagvak"><textarea name="vraag" rows="2" aria-label="Je vraag" placeholder="Stel je vraag" enterkeyhint="send" maxlength="1500">${esc(concept)}</textarea><button class="knop vol" ${bezig ? 'disabled' : ''}>Vraag</button></form>
     <p class="hint situatie">${esc(weerRegel())}</p>${gesprek.length && !bezig ? '<button type="button" class="tekst" data-doe="wis">Begin een nieuw gesprek</button>' : ''}`
     : '<div class="leeg"><h2>Vul eerst je kast</h2><p>De stylist kijkt alleen naar je eigen kleding, niet naar de voorbeelden. Voeg op het tabblad Kast een paar stukken toe.</p></div>'}`;

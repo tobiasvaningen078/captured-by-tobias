@@ -14,6 +14,7 @@ Digitale kledingkast voor op de iPhone. Foto's van kleding worden op het toestel
 - **Foto's**: het bewaarde origineel is verkleind tot maximaal 1600 pixels. Een kledingstuk kost ongeveer 0,5 tot 1 MB.
 - **Zelf uitknippen**: bij elke eigen foto kun je weghalen, terughalen of omlijnen. Het masker wordt los bewaard, zodat je later verder kunt knippen. Bij het opslaan zoekt de app rond de randen die je zelf hebt aangeraakt de echte rand van de stof (`js/rand.js`). Hij leert daarvoor de kleuren van stof en ondergrond en trekt de gladste lijn die daarbij past. Met "Gebruik mijn eigen lijn" draai je dat terug.
 - **Pasvorm**: strak, normaal, ruim of baggy, voor bovenstukken, truien, broeken en jassen. De outfitregels kiezen liever één wijd stuk per outfit en leggen geen ruim stuk onder een strak stuk.
+- **Favoriet en weinig gedragen**: dit markeer je zelf, per stuk of in één keer met de knop op het tabblad Kast. De app houdt niet bij wat je draagt. Favorieten komen iets vaker voor in outfits. Van elke drie outfits heeft er minstens één iets dat je weinig draagt, als dat bij het weer en de gelegenheid past en er goed uitziet. Wat het minst is voorgesteld, gaat voor.
 - **Mislukt uitknippen**: de originele foto blijft bruikbaar, ook in outfits. Loopt de app twee keer vast op een foto, dan slaat hij het uitknippen daarvan over.
 - **Weer**: Open-Meteo, gratis en zonder account. De locatie wordt afgerond op ongeveer een kilometer.
 - **Back-up**: een gewoon zip-bestand. Terugzetten wist niets, het vult de kast aan. Voorbeelden gaan niet mee.

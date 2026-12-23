@@ -1,6 +1,6 @@
 // Wat we aan Claude vragen en hoe we het antwoord controleren. Geen scherm.
 // Regel: Claude krijgt nooit je notities, locatie of originele foto's zonder dat je dat weet.
-import { CATEGORIEEN, KLEUREN, PATRONEN, MATERIALEN, SEIZOENEN, WARMTES, GELEGENHEDEN, PASVORMEN, heeftPasvorm, voorinvulling, materiaalBij, kleur, sub, patroon, pasvorm, categorie, gelegenheid } from './data.js';
+import { draagt, CATEGORIEEN, KLEUREN, PATRONEN, MATERIALEN, SEIZOENEN, WARMTES, GELEGENHEDEN, PASVORMEN, heeftPasvorm, voorinvulling, materiaalBij, kleur, sub, patroon, pasvorm, categorie, gelegenheid } from './data.js';
 import { PLEKKEN } from './regels.js';
 import { vraagAi } from './ai.js';
 
@@ -54,7 +54,7 @@ export function leesFoto({ data, kleuren }) {
 const naam = i => sub(i)?.naam || 'Kledingstuk';
 export const beschrijf = i => [i.id, i.cat, naam(i), i.kleuren.map(k => kleur(k)?.naam.toLowerCase()).join(' en '), i.patroon !== 'effen' && patroon(i.patroon)?.naam.toLowerCase(),
   heeftPasvorm(i.cat) && 'valt ' + (pasvorm(i)?.naam.toLowerCase() || 'normaal'), i.materiaal && i.materiaal !== 'Anders' && i.materiaal.toLowerCase(), 'warmte ' + i.warmte,
-  i.regen && 'tegen regen', 'voor ' + i.gelegenheden.map(g => gelegenheid(g)?.naam.toLowerCase()).join('/'), i.merk && 'merk ' + i.merk].filter(Boolean).join(', ');
+  i.regen && 'tegen regen', 'voor ' + i.gelegenheden.map(g => gelegenheid(g)?.naam.toLowerCase()).join('/'), i.merk && 'merk ' + i.merk, { vaak: 'favoriet', weinig: 'draagt hij weinig' }[draagt(i)]].filter(Boolean).join(', ');
 const kastTekst = items => `DE KAST (id, plek, soort, kleuren, kenmerken):\n${[...items].sort((a, b) => a.id < b.id ? -1 : 1).map(i => '- ' + beschrijf(i)).join('\n')}`;
 
 const OUTFIT = ding({ boven: tekst, broek: tekst, schoen: tekst, trui: ofNiets(tekst), jas: ofNiets(tekst), acc: ofNiets(tekst) });
@@ -83,6 +83,7 @@ const CHATUITLEG = `${BASIS}
 Je chat met hem. Antwoord in hoogstens vijf korte zinnen, tenzij hij om meer vraagt.
 Adviseer alleen kledingstukken uit DE KAST hieronder. Verzin niets erbij. Kan iets niet met deze kast, zeg dat dan eerlijk en noem het beste alternatief dat er wel is.
 Stel je een combinatie voor, zet die dan in outfits met de ids, elk id op zijn eigen plek. Hoogstens twee outfits. Een outfit heeft altijd boven, broek en schoen. Trui, jas en acc zijn null als ze niet nodig zijn. Beantwoord je alleen een vraag, laat outfits dan leeg.
+Bij sommige stukken staat favoriet of draagt hij weinig. Hij wil zijn weinig gedragen kleding vaker aantrekken: gebruik zo'n stuk als het echt goed past, liefst samen met een favoriet, en zeg dat er dan kort bij.
 Als er een gekozen outfit bij het bericht staat, gaat de vraag daarover. Verander dan alleen wat nodig is.
 Heeft een vraag niets met kleding te maken, zeg dan kort dat je alleen met kleding helpt.`;
 

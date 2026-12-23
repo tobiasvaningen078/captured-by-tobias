@@ -30,6 +30,10 @@ export const PASVORMEN = [
 ];
 export const heeftPasvorm = cat => ['boven', 'trui', 'broek', 'jas'].includes(cat);
 
+// Hoe vaak je het draagt. Dit kies je zelf, de app houdt niets bij.
+export const DRAAG = [{ id: 'vaak', naam: 'Favoriet' }, { id: 'gewoon', naam: 'Gewoon' }, { id: 'weinig', naam: 'Draag ik weinig' }];
+export const draagt = i => i.draag || 'gewoon';
+
 export const MATERIALEN = ['Katoen', 'Denim', 'Corduroy', 'Wol', 'Linnen', 'Leer', 'Suède', 'Canvas', 'Fleece', 'Synthetisch', 'Anders'];
 
 // bijv: de vorm in een zin ("het witte overhemd"). neutraal: past bij bijna alles.
