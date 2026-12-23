@@ -99,7 +99,9 @@ function stijlScore(stukken, gel) {
   if (heeft('colbert') && heeft('sweater')) s -= 1;
   if (heeft('stropdas') && !heeft('overhemd')) s -= 8;
   if (heeft('kort') && heeft('boots')) s -= 4;
-  if (heeft('vest') && heeft('colbert')) s -= 1.5;
+  if ((heeft('vest') || heeft('cardigan')) && heeft('colbert')) s -= 1.5;
+  // Een spencer heeft geen mouwen en hoort over een overhemd, hooguit over een polo of longsleeve.
+  if (heeft('spencer')) s += heeft('overhemd') ? 1 : heeft('polo') || heeft('longsleeve') ? -0.5 : -3;
   return s;
 }
 

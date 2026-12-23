@@ -78,6 +78,8 @@ export const CATEGORIEEN = [
     s('hoodie', 'Hoodie', 'de', 2, 1, ['school', 'vrij']),
     s('coltrui', 'Coltrui', 'de', 3, 4, alles),
     s('vest', 'Vest', 'het', 2, 3, alles),
+    s('cardigan', 'Cardigan', 'de', 2, 3, alles),
+    s('spencer', 'Spencer', 'de', 1, 4, alles, { sei: ['lente', 'herfst', 'winter'] }),
     s('fleece', 'Fleecetrui', 'de', 3, 1, ['school', 'vrij']),
   ] },
   { id: 'broek', naam: 'Broeken', een: 'broek', subs: [
@@ -144,6 +146,6 @@ export function seizoenenBijWarmte(cat, w) {
 export function voorinvulling(cat, subId) {
   const x = su.get(cat + '/' + subId);
   if (!x) return {};
-  const sei = subId === 'kort' || subId === 'slippers' || subId === 'tanktop' ? ['zomer'] : seizoenenBijWarmte(cat, x.w);
+  const sei = x.sei ? [...x.sei] : subId === 'kort' || subId === 'slippers' || subId === 'tanktop' ? ['zomer'] : seizoenenBijWarmte(cat, x.w);
   return { warmte: x.w, gelegenheden: [...x.g], seizoenen: sei, regen: !!x.regen };
 }
