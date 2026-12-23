@@ -1,5 +1,5 @@
 // Zelf uitknippen of bijknippen met je vinger.
-import { werkdoek, vindMasker, knipMetMasker, maskerBestand, leesMasker, stopKnipper } from './foto.js';
+import { werkdoek, vindMasker, knipMetMasker, leesMasker, stopKnipper } from './foto.js';
 import { $, venster, vraag, toast, chips } from './ui.js';
 
 const UITLEG = {
@@ -18,7 +18,8 @@ export function openKnippen(orig, bewaard) {
     const podium = $('.podium', d), balk = $('.gereedschap', d);
     let foto, M, R, D, mx, rx, dx, b, h; // M: masker, R: rode laag, D: wat je ziet
     let mode = 'weg', maat = 'midden', bekijk = false, bezig = false, gewijzigd = false;
-    const terug = [];
+    const terug = []; // eerdere stappen: masker en waar er is geknipt
+    let zone;
     let z = { s: 1, x: 0, y: 0 }, basis = 1;
 
     const nieuwDoek = () => { const c = document.createElement('canvas'); c.width = b; c.height = h; return c; };
@@ -59,11 +60,11 @@ export function openKnippen(orig, bewaard) {
     }
 
     function balkje() {
-      balk.innerHTML = `<p class="hint">${bekijk ? 'Zo komt het in je kast.' : UITLEG[mode]} Zoom met twee vingers.</p>
+      balk.innerHTML = `<p class="hint">${bekijk ? 'De randen worden nog netter als je hem opslaat.' : UITLEG[mode]} Zoom met twee vingers.</p>
         ${chips('mode', [{ id: 'weg', naam: 'Weghalen' }, { id: 'terug', naam: 'Terughalen' }, { id: 'lijn', naam: 'Omlijnen' }], bekijk ? '' : mode)}
         <div class="maten" role="group" aria-label="Dikte" ${mode === 'lijn' || bekijk ? 'style="visibility:hidden"' : ''}>${Object.entries(MATEN).map(([n, m]) => `<button type="button" data-maat="${n}" aria-pressed="${maat === n}" aria-label="Dikte ${n}"><i style="width:${m * 0.6}px;height:${m * 0.6}px"></i></button>`).join('')}</div>
         <div class="rijtje"><button type="button" class="tekst" data-actie="terug" ${terug.length ? '' : 'disabled'}>Maak ongedaan</button><button type="button" class="tekst" data-actie="bekijk">${bekijk ? 'Ga verder met knippen' : 'Bekijk resultaat'}</button></div>
-        <button type="button" class="knop vol" data-actie="klaar" ${bezig ? 'disabled' : ''}>${bezig ? 'Even geduld' : 'Gebruik deze uitsnede'}</button>`;
+        <button type="button" class="knop vol" data-actie="klaar" ${bezig ? 'disabled' : ''}>${bezig ? 'Randen netter maken' : 'Gebruik deze uitsnede'}</button>`;
     }
 
     // ---------- tekenen en zoomen ----------
@@ -75,6 +76,13 @@ export function openKnippen(orig, bewaard) {
       mx.strokeStyle = '#000'; mx.lineCap = mx.lineJoin = 'round'; mx.lineWidth = MATEN[maat] / (basis * z.s);
       mx.beginPath(); mx.moveTo(...van); mx.lineTo(naar[0] + 0.01, naar[1]); mx.stroke();
       mx.globalCompositeOperation = 'source-over'; teken();
+    }
+    // Onthoudt waar deze stap iets veranderde, zodat straks alleen die randen netter worden.
+    function onthoud(oud, soort) {
+      const nieuw = alfa(), z2 = zone.slice();
+      for (let i = 0; i < nieuw.length; i++) if (Math.abs(nieuw[i] - oud[i]) > 20) z2[i] = soort;
+      terug.push({ a: oud, zone }); if (terug.length > 15) terug.shift();
+      zone = z2;
     }
     function breekAf() { if (voor) zetAlfa(voor); voor = vorig = lijn = null; teken(); }
     podium.addEventListener('pointerdown', e => {
@@ -106,7 +114,9 @@ export function openKnippen(orig, bewaard) {
       if (!vingers.delete(e.pointerId)) return;
       if (knijp) { if (!vingers.size) knijp = null; return; }
       if (e.type === 'pointercancel') return breekAf();
+      let soort = 2;
       if (lijn) {
+        soort = 1;
         const l = lijn; lijn = null;
         const vlak = Math.abs(l.reduce((s, [x, y], i) => { const [p, q] = l[(i + 1) % l.length]; return s + x * q - p * y; }, 0)) / 2;
         if (vlak < b * h * 0.01) { voor = null; teken(); return toast('Teken de lijn helemaal om het kledingstuk heen.'); }
@@ -114,7 +124,7 @@ export function openKnippen(orig, bewaard) {
         mx.beginPath(); l.forEach(([x, y], i) => i ? mx.lineTo(x, y) : mx.moveTo(x, y)); mx.closePath(); mx.fill();
         mx.globalCompositeOperation = 'source-over'; mode = 'weg'; // daarna werk je de randen bij
       } else if (!vorig) return;
-      terug.push(voor); if (terug.length > 20) terug.shift();
+      onthoud(voor, soort);
       voor = vorig = null; gewijzigd = true; teken(); balkje();
     };
     podium.addEventListener('pointerup', los); podium.addEventListener('pointercancel', los);
@@ -128,7 +138,7 @@ export function openKnippen(orig, bewaard) {
       const k = e.target.closest('[data-kies]'), m = e.target.closest('[data-maat]'), a = e.target.closest('[data-actie]')?.dataset.actie;
       if (k) { mode = k.dataset.w; bekijk = false; }
       else if (m) maat = m.dataset.maat;
-      else if (a === 'terug') { zetAlfa(terug.pop()); }
+      else if (a === 'terug') { const t = terug.pop(); if (t) { zetAlfa(t.a); zone = t.zone; } }
       else if (a === 'bekijk') bekijk = !bekijk;
       else if (a === 'klaar') return bewaar();
       else return;
@@ -138,9 +148,9 @@ export function openKnippen(orig, bewaard) {
     async function bewaar() {
       bezig = true; balkje();
       try {
-        const a = alfa(), r = await knipMetMasker(foto, a);
+        const r = await knipMetMasker(foto, alfa(), zone);
         if (r.mislukt) { toast('Er blijft bijna niets over. Haal eerst een deel terug.'); return; }
-        uit = { ...r, masker: await maskerBestand(a, b, h) };
+        uit = r;
         gewijzigd = false; echt();
       } catch (e) { console.warn(e); toast('Dat lukte niet. Probeer het nog eens.'); }
       finally { bezig = false; stopKnipper(); if (!dicht) balkje(); }
@@ -170,6 +180,7 @@ export function openKnippen(orig, bewaard) {
       mx = M.getContext('2d', { willReadFrequently: true }); rx = R.getContext('2d'); dx = D.getContext('2d');
       // Niets gevonden: dan begin je met de hele foto en teken je er een lijn omheen.
       if (!a) { a = new Uint8ClampedArray(b * h).fill(255); mode = 'lijn'; }
+      zone = new Uint8Array(b * h);
       zetAlfa(a); podium.replaceChildren(D); balkje(); pas(); nu(); kijk.observe(podium);
     })().catch(e => { console.warn(e); toast('Deze foto kan niet worden geopend.'); echt(); });
   });

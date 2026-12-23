@@ -81,11 +81,14 @@ export async function vindMasker(c) {
   const d = pixels(c), r = await opdracht({ doel: 'masker', px: d.data.buffer, b: d.width, h: d.height }, [d.data.buffer]);
   return r.mislukt ? null : new Uint8ClampedArray(r.a);
 }
-export async function knipMetMasker(c, a) {
-  const d = pixels(c), kopie = a.slice();
-  return afmaken(await opdracht({ doel: 'afwerken', px: d.data.buffer, a: kopie.buffer, b: d.width, h: d.height, kleuren: palet() }, [d.data.buffer, kopie.buffer]));
+// zone zegt per pixel waar je zelf hebt geknipt: alleen daar worden de randen netter gemaakt.
+export async function knipMetMasker(c, a, zone) {
+  const d = pixels(c), kopie = a.slice(), z = zone.slice(), b = d.width, h = d.height;
+  const r = await opdracht({ doel: 'afwerken', px: d.data.buffer, a: kopie.buffer, zone: z.buffer, b, h, kleuren: palet() }, [d.data.buffer, kopie.buffer, z.buffer]);
+  if (r.mislukt) return r;
+  return { ...await afmaken(r), masker: await maskerBestand(new Uint8ClampedArray(r.a), b, h) };
 }
-export async function maskerBestand(a, b, h) {
+async function maskerBestand(a, b, h) {
   const c = doek(b, h), d = new ImageData(b, h);
   for (let i = 0; i < a.length; i++) { d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = 255; d.data[i * 4 + 3] = a[i]; }
   c.getContext('2d').putImageData(d, 0, 0);

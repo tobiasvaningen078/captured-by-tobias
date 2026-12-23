@@ -19,12 +19,13 @@ function laad() {
 }
 
 self.onmessage = async e => {
-  const { nr, doel, px, a, b, h, kleuren } = e.data;
+  const { nr, doel, px, a, zone, b, h, kleuren } = e.data;
   try {
     const beeld = new Uint8ClampedArray(px);
     // Bij 'afwerken' heb je zelf geknipt: dan is het model niet nodig.
-    const m = doel === 'afwerken' ? { a: Float32Array.from(new Uint8ClampedArray(a), v => v / 255) } : await masker(await laad(), beeld, b, h);
+    const m = doel === 'afwerken' ? { a: netteRand(Float32Array.from(new Uint8ClampedArray(a), v => v / 255), new Uint8Array(zone), beeld, b, h) } : await masker(await laad(), beeld, b, h);
     const uit = m.mislukt ? m : doel === 'masker' ? { a: Uint8ClampedArray.from(m.a, v => v * 255).buffer } : afwerken(beeld, m.a, b, h, kleuren);
+    if (doel === 'afwerken' && !uit.mislukt) uit.a = Uint8ClampedArray.from(m.a, v => v * 255).buffer;
     self.postMessage({ nr, ...uit }, [uit.px, uit.a].filter(Boolean));
   } catch (err) {
     self.postMessage({ nr, fout: String(err && err.message || err) });
@@ -173,6 +174,70 @@ function verfijn(m, px, b, h) {
     v = (v - 0.42) / 0.36; // steiler en iets naar binnen, dat haalt het randje achtergrond weg
     uit[i] = v < 0 ? 0 : v > 1 ? 1 : v;
   }
+  return uit;
+}
+
+// ---------- rand netter maken na zelf knippen ----------
+// zone: 0 = niet aangeraakt, 1 = omlijnd, 2 = geveegd. Omlijnen is grof, dus daar zoekt hij verder
+// naar de echte rand. Bij vegen blijft hij dicht bij wat jij deed.
+function netteRand(a, zone, px, b, h) {
+  const maat = Math.max(b, h);
+  const lijn = zone.includes(1), veeg = zone.includes(2);
+  let uit = a;
+  if (lijn) uit = zoekRand(uit, zone, 1, px, b, h, Math.max(6, Math.round(maat * 0.018)));
+  if (veeg) uit = zoekRand(uit, zone, 2, px, b, h, Math.max(3, Math.round(maat * 0.006)));
+  return uit;
+}
+
+function zoekRand(a, zone, soort, px, b, h, r) {
+  const n = b * h, bij = new Float32Array(n);
+  for (let i = 0; i < n; i++) bij[i] = zone[i] === soort ? 1 : 0;
+  const dichtbij = vaag(bij, b, h, r + 2), midden = vaag(a, b, h, r);
+  // Wat zeker stof en zeker achtergrond is, verder dan r van de lijn. Daartussen moet hij kiezen.
+  const F = new Float32Array(n), G = new Float32Array(n);
+  for (let i = 0; i < n; i++) { if (midden[i] > 0.995) F[i] = 1; else if (midden[i] < 0.005) G[i] = 1; }
+  const R = r * 3, model = w => { // plaatselijke gemiddelde kleur en spreiding
+    const m = vaag(w, b, h, R), t = new Float32Array(n), kw = new Float32Array(n), gem = [];
+    for (let c = 0; c < 3; c++) {
+      for (let i = 0; i < n; i++) { const v = px[i * 4 + c] / 255 * w[i]; t[i] = v; kw[i] += v * px[i * 4 + c] / 255; }
+      gem.push(vaag(t, b, h, R));
+    }
+    const v = vaag(kw, b, h, R);
+    for (let i = 0; i < n; i++) if (m[i] > 1e-3) {
+      let s = v[i] / m[i];
+      for (const g of gem) { g[i] /= m[i]; s -= g[i] * g[i]; }
+      v[i] = Math.max(0, s / 3);
+    }
+    return { m, gem, v };
+  };
+  const f = model(F), g = model(G), kans = a.slice(), S = 0.0012;
+  const doet = i => dichtbij[i] > 0 && !F[i] && !G[i];
+  for (let i = 0; i < n; i++) {
+    if (!doet(i)) continue;
+    const vooraf = (midden[i] - 0.5) * 5; // jouw lijn telt altijd mee
+    let bewijs = 0;
+    if (f.m[i] > 0.01 && g.m[i] > 0.01) {
+      let df = 0, dg = 0, d = 0;
+      for (let c = 0; c < 3; c++) {
+        const v = px[i * 4 + c] / 255;
+        df += (v - f.gem[c][i]) ** 2; dg += (v - g.gem[c][i]) ** 2; d += (f.gem[c][i] - g.gem[c][i]) ** 2;
+      }
+      const vf = f.v[i] + S, vg = g.v[i] + S;
+      const ll = (dg / vg - df / vf) / 2 + 1.5 * Math.log(vg / vf);
+      // Lijken stof en achtergrond op elkaar, dan zegt de kleur niets en blijft jouw lijn staan.
+      const verschil = Math.min(1, d / (vf + vg) / 3);
+      bewijs = verschil * Math.max(-6, Math.min(6, ll));
+    }
+    kans[i] = 1 / (1 + Math.exp(-(vooraf + bewijs)));
+  }
+  // Losse puntjes en kartels eruit: eerst buren laten meebeslissen, daarna een zachte, gladde rand.
+  const k = Math.max(2, Math.round(r / 4));
+  let glad = vaag(vaag(kans, b, h, k), b, h, k);
+  const hard = new Float32Array(n);
+  for (let i = 0; i < n; i++) hard[i] = doet(i) ? (glad[i] > 0.5 ? 1 : 0) : a[i];
+  glad = vaag(vaag(hard, b, h, 1), b, h, 1);
+  const uit = a.slice();
+  for (let i = 0; i < n; i++) if (doet(i)) uit[i] = Math.min(1, Math.max(0, (glad[i] - 0.3) / 0.6));
   return uit;
 }
 
