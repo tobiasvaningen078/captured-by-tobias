@@ -20,6 +20,10 @@ export async function openFormulier(id, { reeks = false } = {}) {
   };
   const zelf = new Set(nieuw ? [] : ['warmte', 'gelegenheden', 'seizoenen', 'regen']); // hier heb je zelf voor gekozen
   if (bron.materiaal) zelf.add('materiaal');
+  // Merken die je al gebruikte, de meest gebruikte eerst.
+  const tel = new Map();
+  for (const i of staat.items) if (i.merk) tel.set(i.merk, (tel.get(i.merk) || 0) + 1);
+  const merken = [...tel].sort((a, b) => b[1] - a[1]).slice(0, 8).map(x => x[0]);
   const fotos = {}; // gewijzigde foto's
   let mislukt = bron.knip === 'mislukt', bezig = false, meer = !nieuw, dirty = false, url;
   const lees = async soort => soort in fotos ? fotos[soort] : await db.leesFoto(id + '/' + soort);
@@ -52,11 +56,11 @@ export async function openFormulier(id, { reeks = false } = {}) {
       <fieldset><legend>Patroon</legend>${chips('patroon', PATRONEN, v.patroon)}</fieldset>
       <fieldset><legend>Hoe warm is het?</legend>${chips('warmte', WARMTES, v.warmte)}</fieldset>
       <fieldset><legend>Waarvoor draag je het?</legend>${chips('gelegenheden', GELEGENHEDEN, v.gelegenheden, { meer: true })}</fieldset>
+      <fieldset><legend>Merk <span>niet verplicht</span></legend>${merken.length ? chips('merk', merken.map(m => ({ id: m, naam: m })), v.merk.trim()) : ''}<input name="merk" value="${esc(v.merk)}" aria-label="Merk" placeholder="Typ een merk" autocomplete="off" autocapitalize="words" enterkeyhint="done"></fieldset>
       <details ${meer ? 'open' : ''}><summary>Meer gegevens <span>niet verplicht</span></summary>
         <fieldset><legend>Seizoen</legend>${chips('seizoenen', SEIZOENEN, v.seizoenen, { meer: true })}</fieldset>
         <fieldset><legend>Materiaal</legend>${chips('materiaal', mat, v.materiaal)}</fieldset>
         ${v.cat === 'jas' || v.cat === 'schoen' ? `<fieldset><legend>Kan het tegen regen?</legend>${chips('regen', [{ id: 'ja', naam: 'Ja' }, { id: 'nee', naam: 'Nee' }], v.regen ? 'ja' : 'nee')}</fieldset>` : ''}
-        <label>Merk<input name="merk" value="${esc(v.merk)}" autocomplete="off" enterkeyhint="done"></label>
         <label>Maat<input name="maat" value="${esc(v.maat)}" autocomplete="off" autocapitalize="characters" enterkeyhint="done"></label>
         <label>Notitie<textarea name="notitie" rows="3">${esc(v.notitie)}</textarea></label>
       </details>` : ''}
@@ -137,6 +141,7 @@ export async function openFormulier(id, { reeks = false } = {}) {
     else if (kies === 'gelegenheden' || kies === 'seizoenen') { v[kies] = wissel(v[kies]); zelf.add(kies); }
     else if (kies === 'warmte') { v.warmte = +w; zelf.add('warmte'); }
     else if (kies === 'regen') { v.regen = w === 'ja'; zelf.add('regen'); }
+    else if (kies === 'merk') v.merk = v.merk.trim() === w ? '' : w;
     else if (kies === 'materiaal') { v.materiaal = v.materiaal === w ? '' : w; zelf.add('materiaal'); }
     else v[kies] = w;
     const inh = $('.inhoud', d), y = inh.scrollTop;

@@ -116,7 +116,7 @@ dialog.vol { width: 100%; height: 100vh; height: 100dvh; max-width: 640px; max-h
 .kleur i.een { outline: 3px solid var(--olijf); outline-offset: 3px; } .kleur i.twee { outline: 2px dashed var(--olijf); outline-offset: 3px; } .kleur[aria-pressed=true] { font-weight: 700; }
 summary { font-stretch: 78%; font-weight: 750; font-size: 20px; min-height: 48px; display: flex; align-items: center; gap: 10px; cursor: pointer; border-top: 1px solid var(--lijn); list-style: none; } summary::-webkit-details-marker { display: none; }
 summary::after { content: ''; width: 9px; height: 9px; border: solid; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); margin: -5px 6px 0 auto; } [open] > summary::after { transform: rotate(-135deg); margin-top: 5px; }
-summary span { font: 400 14px Archivo, sans-serif; color: var(--zacht); }
+summary span, legend span { font: 400 14px Archivo, sans-serif; color: var(--zacht); }
 details fieldset:first-of-type { margin-top: 12px; }
 label { display: block; font-weight: 600; } .inhoud label { margin-top: 20px; }
 .inhoud input:not([type=file]), textarea { display: block; width: 100%; margin-top: 6px; border: 1.5px solid #8b8e86; border-radius: 4px; background: #fff; padding: 11px 13px; min-height: 48px; font-weight: 400; }
@@ -146,3 +146,5 @@ label { display: block; font-weight: 600; } .inhoud label { margin-top: 20px; }
 .maten { display: flex; gap: 8px; margin-top: 8px; } .maten button { flex: 1; height: 46px; display: grid; place-items: center; background: var(--grijs); border-radius: 4px; } .maten i { border-radius: 50%; background: var(--zacht); }
 .maten [aria-pressed=true] { box-shadow: inset 0 0 0 2.5px var(--olijf); } .maten [aria-pressed=true] i { background: var(--olijf); }
 .gereedschap .rijtje { justify-content: space-between; margin: 4px 0; } .tekst:disabled { opacity: .4; }
+legend span { margin-left: 8px; }
+.chips + input[name=merk] { margin-top: 12px; }
