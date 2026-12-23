@@ -1,6 +1,6 @@
 /* Knipt een kledingstuk uit, op het toestel zelf. Draait apart van het scherm,
    zodat de app blijft reageren en het geheugen daarna helemaal vrijkomt. */
-/* global ort, netteRand, netteAuto, egaal */
+/* global ort, netteRand, netteAuto, egaal, felleGrond, knipFel, haalGloedWeg */
 importScripts('rand.js', 'egaal.js');
 
 const N = 320;
@@ -28,8 +28,10 @@ self.onmessage = async e => {
       const uit = netteRand(Float32Array.from(new Uint8ClampedArray(a), v => v / 255), new Uint8Array(zone), beeld, b, h), terug = Uint8ClampedArray.from(uit, v => v * 255).buffer;
       return self.postMessage({ nr, a: terug }, [terug]);
     }
-    const vlak = doel === 'egaal' && egaal(beeld, b, h, e.data.gaten);
+    const fel = (doel === 'egaal' || e.data.nieuw) && felleGrond(beeld, b, h);
+    const vlak = doel === 'egaal' && (fel ? knipFel(beeld, b, h, fel) : egaal(beeld, b, h, e.data.gaten));
     const m = vlak ? { a: vlak } : doel === 'afwerken' ? { a: netteRand(Float32Array.from(new Uint8ClampedArray(a), v => v / 255), new Uint8Array(zone), beeld, b, h) } : await masker(await laad(), beeld, b, h);
+    if (fel && m.a) haalGloedWeg(beeld, m.a, b, h, fel.soort, e.data.overal);
     const uit = m.mislukt ? m : doel === 'masker' ? { a: Uint8ClampedArray.from(m.a, v => v * 255).buffer } : afwerken(beeld, m.a, b, h, kleuren, doel === 'egaal' || e.data.nieuw);
     if ((doel === 'afwerken' || doel === 'egaal') && !uit.mislukt) uit.a = Uint8ClampedArray.from(m.a, v => v * 255).buffer;
     self.postMessage({ nr, ...uit }, [uit.px, uit.a].filter(Boolean));
