@@ -1,5 +1,5 @@
 // Zelf uitknippen of bijknippen met je vinger.
-import { werkdoek, vindMasker, knipMetMasker, leesMasker, stopKnipper } from './foto.js';
+import { werkdoek, vindMasker, knipMetMasker, zoekRanden, leesMasker, stopKnipper } from './foto.js';
 import { $, venster, vraag, toast, chips } from './ui.js';
 
 const UITLEG = {
@@ -9,7 +9,7 @@ const UITLEG = {
 };
 const MATEN = { klein: 14, midden: 30, groot: 60 }; // dikte op het scherm, dus ingezoomd werk je fijner
 
-/** Geeft { cut, thumb, verh, kleuren, masker } of null als je stopt zonder te bewaren. */
+/** Geeft { cut, thumb, verh, kleuren, masker, eigen } of null als je stopt zonder te bewaren. */
 export function openKnippen(orig, bewaard) {
   return new Promise(klaar => {
     let uit = null, dicht = false;
@@ -63,8 +63,8 @@ export function openKnippen(orig, bewaard) {
       balk.innerHTML = `<p class="hint">${bekijk ? 'De randen worden nog netter als je hem opslaat.' : UITLEG[mode]} Zoom met twee vingers.</p>
         ${chips('mode', [{ id: 'weg', naam: 'Weghalen' }, { id: 'terug', naam: 'Terughalen' }, { id: 'lijn', naam: 'Omlijnen' }], bekijk ? '' : mode)}
         <div class="maten" role="group" aria-label="Dikte" ${mode === 'lijn' || bekijk ? 'style="visibility:hidden"' : ''}>${Object.entries(MATEN).map(([n, m]) => `<button type="button" data-maat="${n}" aria-pressed="${maat === n}" aria-label="Dikte ${n}"><i style="width:${m * 0.6}px;height:${m * 0.6}px"></i></button>`).join('')}</div>
-        <div class="rijtje"><button type="button" class="tekst" data-actie="terug" ${terug.length ? '' : 'disabled'}>Maak ongedaan</button><button type="button" class="tekst" data-actie="bekijk">${bekijk ? 'Ga verder met knippen' : 'Bekijk resultaat'}</button></div>
-        <button type="button" class="knop vol" data-actie="klaar" ${bezig ? 'disabled' : ''}>${bezig ? 'Randen netter maken' : 'Gebruik deze uitsnede'}</button>`;
+        <div class="rijtje"><button type="button" class="tekst" data-actie="terug" ${terug.length ? '' : 'disabled'}>Ongedaan</button><button type="button" class="tekst" data-actie="rand">Zoek randen</button><button type="button" class="tekst" data-actie="bekijk">${bekijk ? 'Knip verder' : 'Bekijk'}</button></div>
+        <button type="button" class="knop vol" data-actie="klaar" ${bezig ? 'disabled' : ''}>${bezig ? 'Randen netter maken, even geduld' : 'Gebruik deze uitsnede'}</button>`;
     }
 
     // ---------- tekenen en zoomen ----------
@@ -114,7 +114,8 @@ export function openKnippen(orig, bewaard) {
       if (!vingers.delete(e.pointerId)) return;
       if (knijp) { if (!vingers.size) knijp = null; return; }
       if (e.type === 'pointercancel') return breekAf();
-      let soort = 2;
+      // Een dikke veeg is grof, dus daar mag de app ruimer naar de echte rand zoeken. Ingezoomd vegen is precies.
+      let soort = MATEN[maat] / (basis * z.s) > Math.max(b, h) * 0.022 ? 1 : 2;
       if (lijn) {
         soort = 1;
         const l = lijn; lijn = null;
@@ -140,17 +141,31 @@ export function openKnippen(orig, bewaard) {
       else if (m) maat = m.dataset.maat;
       else if (a === 'terug') { const t = terug.pop(); if (t) { zetAlfa(t.a); zone = t.zone; } }
       else if (a === 'bekijk') bekijk = !bekijk;
+      else if (a === 'rand') return randen();
       else if (a === 'klaar') return bewaar();
       else return;
       balkje(); teken();
     });
 
+    async function randen() {
+      bezig = true; balkje();
+      try {
+        const oud = alfa(), nieuw = await zoekRanden(foto, oud);
+        if (dicht) return;
+        terug.push({ a: oud, zone }); if (terug.length > 15) terug.shift();
+        zetAlfa(nieuw); zone = new Uint8Array(b * h); gewijzigd = true; teken();
+      } catch (e) { console.warn(e); toast('De randen zoeken lukte niet. Probeer het nog eens.'); }
+      finally { bezig = false; stopKnipper(); if (!dicht) balkje(); }
+    }
+
     async function bewaar() {
       bezig = true; balkje();
       try {
-        const r = await knipMetMasker(foto, alfa(), zone);
+        const mijn = alfa(), r = await knipMetMasker(foto, mijn, zone);
         if (r.mislukt) { toast('Er blijft bijna niets over. Haal eerst een deel terug.'); return; }
         uit = r;
+        // Voor wie zijn eigen lijn toch beter vindt: dezelfde uitsnede zonder dat de app de randen aanpast.
+        if (zone.some(v => v)) uit.eigen = async () => { const f = await werkdoek(orig), e = await knipMetMasker(f, mijn, new Uint8Array(mijn.length)); stopKnipper(); return e; };
         gewijzigd = false; echt();
       } catch (e) { console.warn(e); toast('Dat lukte niet. Probeer het nog eens.'); }
       finally { bezig = false; stopKnipper(); if (!dicht) balkje(); }

@@ -2,7 +2,7 @@
 // De grote bestanden voor het uitknippen veranderen niet en komen meteen uit de opslag.
 const CACHE = 'mijn-kast-v1';
 const SCHIL = ['./', 'app.css', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'fonts/archivo.woff2',
-  ...['app', 'backup', 'collage', 'data', 'db', 'formulier', 'foto', 'kast', 'knip-worker', 'knippen', 'outfits', 'regels', 'store', 'ui', 'voorbeelden', 'wachtrij', 'weer'].map(n => `js/${n}.js`)];
+  ...['app', 'backup', 'collage', 'data', 'db', 'formulier', 'foto', 'kast', 'knip-worker', 'knippen', 'outfits', 'rand', 'regels', 'store', 'ui', 'voorbeelden', 'wachtrij', 'weer'].map(n => `js/${n}.js`)];
 const GROOT = ['vendor/ort.wasm.min.js', 'vendor/ort-wasm-simd.wasm', 'vendor/u2netp.onnx'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE)

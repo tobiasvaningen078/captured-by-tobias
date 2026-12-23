@@ -25,6 +25,7 @@ export async function openFormulier(id, { reeks = false } = {}) {
   for (const i of staat.items) if (i.merk) tel.set(i.merk, (tel.get(i.merk) || 0) + 1);
   const merken = [...tel].sort((a, b) => b[1] - a[1]).slice(0, 8).map(x => x[0]);
   const fotos = {}; // gewijzigde foto's
+  let eigenLijn = null;
   let mislukt = bron.knip === 'mislukt', bezig = false, meer = !nieuw, dirty = false, url;
   const lees = async soort => soort in fotos ? fotos[soort] : await db.leesFoto(id + '/' + soort);
 
@@ -42,6 +43,7 @@ export async function openFormulier(id, { reeks = false } = {}) {
       ${bron.voorbeeld ? '<p class="let">Dit is een getekend voorbeeld, geen echt kledingstuk.</p>' : ''}
       <div class="fotoknoppen">
         ${bron.voorbeeld || (mislukt && v.beeld === 'orig') ? '' : `<button type="button" class="tekst" data-doe="zelf">${cutEr ? 'Knip zelf bij' : 'Knip zelf uit'}</button>`}
+        ${eigenLijn && v.beeld === 'cut' ? '<button type="button" class="tekst" data-doe="eigen">Gebruik mijn eigen lijn</button>' : ''}
         <button type="button" class="tekst" data-doe="draai">Kwartslag draaien</button>
         ${bron.voorbeeld ? '' : v.beeld === 'cut' ? '<button type="button" class="tekst" data-doe="orig">Gebruik originele foto</button>'
           : cutEr ? '<button type="button" class="tekst" data-doe="cut">Gebruik uitgeknipte foto</button>'
@@ -79,7 +81,7 @@ export async function openFormulier(id, { reeks = false } = {}) {
     if (bezig) return;
     try {
       if (actie === 'draai') {
-        bezig = 'Draaien'; teken();
+        bezig = 'Draaien'; eigenLijn = null; teken();
         for (const s of ['orig', 'cut', 'masker']) { const f = await lees(s); if (f) fotos[s] = await draai(f); }
       } else if (actie === 'knip') {
         if (rij.bezig) return toast('Wacht even, er worden nog andere foto\'s uitgeknipt.');
@@ -88,9 +90,11 @@ export async function openFormulier(id, { reeks = false } = {}) {
         if (r.mislukt) { mislukt = true; toast('Het uitknippen lukt niet bij deze foto.'); return; }
         fotos.cut = r.cut; fotos.masker = null; cutEr = true; mislukt = false; v.beeld = 'cut';
         if (!v.kleuren.length) v.kleuren = r.kleuren;
-      } else if (actie === 'zelf') {
-        const r = await openKnippen(await lees('orig'), await lees('masker'));
+      } else if (actie === 'zelf' || actie === 'eigen') {
+        if (actie === 'eigen') { bezig = 'Even geduld'; teken(); }
+        const r = actie === 'eigen' ? await eigenLijn() : await openKnippen(await lees('orig'), await lees('masker'));
         if (!r) return;
+        eigenLijn = r.eigen || null;
         fotos.cut = r.cut; fotos.masker = r.masker; cutEr = true; mislukt = false; v.beeld = 'cut';
         // Een beter uitgeknipte foto geeft ook een beter kleurvoorstel, tenzij je zelf al koos.
         if (nieuw && !zelf.has('kleur') && r.kleuren.length) v.kleuren = r.kleuren;

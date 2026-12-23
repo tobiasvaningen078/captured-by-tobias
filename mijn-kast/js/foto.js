@@ -88,6 +88,11 @@ export async function knipMetMasker(c, a, zone) {
   if (r.mislukt) return r;
   return { ...await afmaken(r), masker: await maskerBestand(new Uint8ClampedArray(r.a), b, h) };
 }
+export async function zoekRanden(c, a) {
+  const d = pixels(c), kopie = a.slice(), z = new Uint8Array(a.length).fill(1);
+  const r = await opdracht({ doel: 'rand', px: d.data.buffer, a: kopie.buffer, zone: z.buffer, b: d.width, h: d.height }, [d.data.buffer, kopie.buffer, z.buffer]);
+  return new Uint8ClampedArray(r.a);
+}
 async function maskerBestand(a, b, h) {
   const c = doek(b, h), d = new ImageData(b, h);
   for (let i = 0; i < a.length; i++) { d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = 255; d.data[i * 4 + 3] = a[i]; }
