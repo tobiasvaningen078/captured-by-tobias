@@ -31,6 +31,7 @@ async function begin() {
   }
   await beginAi(); await kast.begin($('#kast')); await outfits.begin($('#outfits')); await stylist.begin($('#stylist'));
   document.addEventListener('naar-stylist', e => { stylist.neemOutfit(e.detail); ga('stylist'); scrollTo(0, $('.gekozen')?.offsetTop - 120 || 0); });
+  document.addEventListener('maak-outfit', e => { outfits.neemStuk(e.detail); plek.outfits = 0; if (nu === 'outfits') outfits.teken(); else ga('outfits'); scrollTo(0, 0); });
   $('nav.tabs').addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) ga(t.dataset.tab); });
   let gepland = false; // bundel snelle wijzigingen tot één keer tekenen
   luister(() => { if (gepland) return; gepland = true; requestAnimationFrame(() => { gepland = false; if (nu === 'kast') kast.teken(); if (nu === 'outfits') outfits.teken(); }); });

@@ -185,12 +185,13 @@ function besteMet(kandidaten, n, perStuk) {
 
 /**
  * items: kledingstukken met complete gegevens. gel: gelegenheid. weer: { temp, regen }.
- * gezien: sleutels van outfits die al getoond zijn. kansen: hoe vaak een weinig gedragen stuk al is voorgesteld, per id. Geeft { outfits: [{ids..., zin}], meldingen: [], op }.
+ * gezien: sleutels van outfits die al getoond zijn. kansen: hoe vaak een weinig gedragen stuk al is voorgesteld, per id.
+ * met: het stuk dat je per se aan wilt. Dat zit dan in elke outfit, ook als het weer of de gelegenheid er niet bij past. Geeft { outfits: [{ids..., zin}], meldingen: [], op }.
  */
-export function maakOutfits(items, gel, w, { gezien = [], kansen = {}, aantal = 3, toeval = Math.random } = {}) {
-  const ok = items.filter(i => past(i, gel, w)), per = c => ok.filter(i => i.cat === c);
+export function maakOutfits(items, gel, w, { gezien = [], kansen = {}, met: vast = null, aantal = 3, toeval = Math.random } = {}) {
+  const ok = items.filter(i => vast?.cat === i.cat ? i.id === vast.id : past(i, gel, w)), per = c => ok.filter(i => i.cat === c), keus = vast ? 5 : 1;
   const [T, B, S, TR, J, A] = ['boven', 'broek', 'schoen', 'trui', 'jas', 'acc'].map(per);
-  const meldingen = watOntbreekt(items, gel, w);
+  const meldingen = watOntbreekt(items, gel, w, vast);
   if (!T.length || !B.length || !S.length) return { outfits: [], meldingen, op: false };
   const voorraad = { regenjas: J.some(j => j.regen) }, eerder = new Set(gezien);
   const ruis = () => toeval() * 1.1;
@@ -198,19 +199,20 @@ export function maakOutfits(items, gel, w, { gezien = [], kansen = {}, aantal = 
   const bouw = (T, B, S, TR, J, A) => {
     let k = [];
     for (const boven of T) for (const broek of B) k.push({ o: { boven, broek }, s: pasvormScore([boven, broek]) + kleurScore([boven, broek]) + patroonScore([boven, broek]) + stijlScore([boven, broek], gel) + ruis() });
-    k = besteMet(k, 120, 10);
+    k = besteMet(k, 120, 10 * keus);
     let v = [];
     for (const { o } of k) for (const schoen of S) { const st = [o.boven, o.broek, schoen]; v.push({ o: { ...o, schoen }, s: kleurScore(st) + stijlScore(st, gel) + (w.regen && schoen.regen ? 1.2 : 0) + ruis() }); }
-    v = besteMet(v, 160, 14);
+    v = besteMet(v, 160, 14 * keus);
     let m = [];
     for (const { o } of v) for (const trui of [null, ...TR]) { const n = trui ? { ...o, trui } : o; m.push({ o: n, s: pasvormScore(lijst(n)) + kleurScore(lijst(n)) + patroonScore(lijst(n)) + stijlScore(lijst(n), gel) + ruis() }); }
     // Warmte beslist pas aan het eind, dus houd hier outfits met én zonder trui over.
-    m = [...besteMet(m.filter(x => !x.o.trui), 110, 12), ...besteMet(m.filter(x => x.o.trui), 150, 14)];
+    m = [...besteMet(m.filter(x => !x.o.trui), 110, 12 * keus), ...besteMet(m.filter(x => x.o.trui), 150, 14 * keus)];
     let e = [];
     for (const { o } of m) for (const jas of [null, ...J]) { const n = jas ? { ...o, jas } : o; e.push({ o: n, s: score(lijst(n), gel, w, voorraad) + ruis() }); }
-    e = besteMet(e, 400, 40);
+    if (vast && vast.cat !== 'acc') e = e.filter(x => x.o[vast.cat]);
+    e = besteMet(e, 400, 40 * keus);
     for (const x of e) {
-      let best = null, bs = accScore(null);
+      let best = null, bs = vast?.cat === 'acc' ? -Infinity : accScore(null);
       for (const a of A) { const st = [...lijst(x.o), a], s = accScore(a, w, st, gel) + kleurScore(st) - kleurScore(lijst(x.o)) + (sub(a)?.f > 3 && stijlLaag(x.o) ? -1.5 : 0) + toeval() * 0.8; if (s > bs) { bs = s; best = a; } }
       if (best) x.o.acc = best;
       x.s += bs;
@@ -248,7 +250,7 @@ export function maakOutfits(items, gel, w, { gezien = [], kansen = {}, aantal = 
   kies(pool, 1);
   // Eén outfit draait om iets dat je weinig draagt, als dat er goed uitziet. Wie het minst aan de beurt was, gaat voor.
   const weinig = ok.filter(i => draagt(i) === 'weinig').map(i => ({ i, n: (i.cat === 'acc' ? 1000 : 0) + (kansen[i.id] || 0) + toeval() * 0.9 })).sort((a, b) => a.n - b.n).slice(0, 8);
-  if (gekozen.length === 1 && aantal > 1 && !lijst(gekozen[0]).includes(weinig[0]?.i)) {
+  if (!vast && gekozen.length === 1 && aantal > 1 && !lijst(gekozen[0]).includes(weinig[0]?.i)) {
     for (const { i } of weinig) {
       const alleen = [T, B, S, TR, J, A].map(l => l.some(x => x.cat === i.cat) ? [i] : l);
       kies(bouw(...alleen).filter(x => x.o[i.cat] === i && !eerder.has(sleutel(ids(x.o)))), 2, 5.5);
@@ -257,23 +259,24 @@ export function maakOutfits(items, gel, w, { gezien = [], kansen = {}, aantal = 
   }
   kies(pool);
   if (gekozen.length < aantal && eerder.size) { op = true; pool = e; kies(pool); }
-  if (gekozen.length < aantal) meldingen.push({ soort: 'variatie', tekst: teWeinig(gekozen.length, T, B, S) });
+  if (gekozen.length < aantal) meldingen.push({ soort: 'variatie', tekst: teWeinig(gekozen.length, T, B, S, vast) });
   const gebruikt = new Set();
   return { outfits: gekozen.map(o => ({ ...ids(o), zin: waarom(o, gel, w, gebruikt) })), meldingen, op };
 }
 const stijlLaag = o => (sub(o.boven)?.f || 3) + (sub(o.broek)?.f || 3) + (sub(o.schoen)?.f || 3) < 8;
 export const ids = o => Object.fromEntries(PLEKKEN.filter(p => o[p]).map(p => [p, o[p].id]));
 
-function teWeinig(n, T, B, S) {
-  const krap = [[T.length, 'bovenstuk'], [B.length, 'broek'], [S.length, 'paar schoenen']].sort((a, b) => a[0] - b[0])[0][1];
+function teWeinig(n, T, B, S, vast) {
+  const krap = [[T.length, 'bovenstuk', 'boven'], [B.length, 'broek', 'broek'], [S.length, 'paar schoenen', 'schoen']].filter(x => x[2] !== vast?.cat).sort((a, b) => a[0] - b[0])[0][1];
   return `${n === 1 ? 'Er is maar één goede outfit' : `Er zijn maar ${n || 'geen'} duidelijk verschillende outfits`} mogelijk met dit weer en deze gelegenheid. Met een extra ${krap} heb je meer keus.`;
 }
 
 /** Zegt eerlijk wat er mist. */
-export function watOntbreekt(items, gel, w) {
+export function watOntbreekt(items, gel, w, vast) {
   const uit = [], g = gelegenheid(gel);
   const voor = gel === 'eten' ? 'om uit eten te gaan' : `voor ${g.bij}`;
   for (const c of VAST) {
+    if (c === vast?.cat) continue;
     const heb = items.filter(i => i.cat === c), juist = heb.filter(i => i.gelegenheden?.includes(gel)), goed = juist.filter(i => weerOk(i, w));
     if (goed.length) continue;
     const naam = { boven: 'bovenstuk', broek: 'broek', schoen: 'schoenen' }[c], geen = c === 'schoen' ? 'geen schoenen' : `geen ${naam}`;
@@ -282,7 +285,7 @@ export function watOntbreekt(items, gel, w) {
       : `Je hebt ${geen} ${voor} die ${c === 'schoen' ? 'geschikt zijn' : 'geschikt is'} bij ${w.temp} graden${w.regen ? ' en regen' : ''}.` });
   }
   if (uit.length) return uit;
-  const ok = items.filter(i => past(i, gel, w)), max = c => Math.max(0, ...ok.filter(i => i.cat === c).map(punten));
+  const ok = items.filter(i => vast?.cat === i.cat ? i.id === vast.id : past(i, gel, w)), max = c => Math.max(0, ...ok.filter(i => i.cat === c).map(punten));
   const tekort = warmteNodig(w.temp) - ['boven', 'trui', 'broek', 'jas'].reduce((s, c) => s + max(c), 0);
   if (tekort > 1.5) {
     const mist = max('jas') < 5 ? 'een warme jas' : max('trui') < 3 ? 'een warme trui' : 'een warmer bovenstuk';
@@ -290,6 +293,17 @@ export function watOntbreekt(items, gel, w) {
   }
   if (w.regen && !ok.some(i => i.cat === 'jas' && i.regen)) uit.push({ soort: 'regen', tekst: `Het gaat regenen, maar je hebt geen regenbestendige jas ${voor}${w.temp > 13 ? ' bij deze temperatuur' : ''}.` });
   return uit;
+}
+
+/** Eerlijk zeggen als het gekozen stuk niet bij het weer of de gelegenheid past. Anders leeg. */
+export function bezwaar(i, gel, w) {
+  const mv = sub(i)?.mv, zin = [];
+  if (!weerOk(i, w)) {
+    const nat = w.regen && (i.materiaal === 'Suède' || i.sub === 'slippers'), koud = isKort(i) || i.sub === 'slippers' || i.sub === 'tanktop', wat = nat ? (mv ? 'kunnen niet goed tegen regen' : 'kan niet goed tegen regen') : `${mv ? 'zijn' : 'is'} eigenlijk te ${koud ? 'koud' : 'warm'} voor ${w.temp} graden`;
+    zin.push(`${Hfd(met(i))} ${wat}.`);
+  }
+  if (!i.gelegenheden?.includes(gel)) zin.push(`Bij ${zin.length ? 'dit stuk' : met(i)} heb je ${gelegenheid(gel).naam} niet aangevinkt als gelegenheid.`);
+  return zin.join(' ');
 }
 
 /** Andere stukken voor één plek in de outfit, beste eerst. De rest blijft staan. */

@@ -46,6 +46,7 @@ export async function openFormulier(id, { reeks = false } = {}) {
       <div class="fotovak"><img alt="Foto van het kledingstuk" ${url ? `src="${url}"` : ''} class="${v.beeld === 'orig' ? '' : 'vrij'}">${bezig ? `<p class="bezig">${bezig}</p>` : ''}</div>
       ${mislukt && v.beeld === 'orig' ? '<p class="let">Het uitknippen is bij deze foto niet gelukt. Knip hem zelf uit, of gebruik de originele foto.</p><button type="button" class="knop zelfknip" data-doe="zelf">Knip zelf uit</button>' : ''}
       ${bron.voorbeeld ? '<p class="let">Dit is een getekend voorbeeld, geen echt kledingstuk.</p>' : ''}
+      ${nieuw ? '' : '<button type="button" class="knop vol metdit" data-doe="outfit">Maak hier een outfit mee</button>'}
       <div class="fotoknoppen">
         ${bron.voorbeeld ? '' : `<button type="button" class="tekst" data-doe="netter">${v.beeld === 'net' ? 'Maak opnieuw netter' : 'Maak netter'}</button>`}
         ${netEr && v.beeld !== 'net' ? '<button type="button" class="tekst" data-doe="net">Gebruik nette foto</button>' : ''}
@@ -158,6 +159,13 @@ export async function openFormulier(id, { reeks = false } = {}) {
   el.addEventListener('input', e => { if (e.target.name) { v[e.target.name] = e.target.value; dirty = true; } });
   el.addEventListener('click', async e => {
     const k = e.target.closest('[data-kies]'), a = e.target.closest('[data-doe]')?.dataset.doe;
+    if (a === 'outfit') {
+      if (bezig) return;
+      if (dirty) { await bewaar(e.target.closest('button')); if (dirty) return; } else d.sluit();
+      const stuk = staat.items.find(i => i.id === id);
+      if (stuk) document.dispatchEvent(new CustomEvent('maak-outfit', { detail: stuk }));
+      return;
+    }
     if (a === 'bewaar') return bewaar(e.target.closest('button'));
     if (a === 'weg') {
       if (await vraag('Verwijderen?', 'Dit kledingstuk en de foto\'s verdwijnen uit je kast. Dit kun je niet ongedaan maken.', 'Verwijder', { gevaar: true })) {

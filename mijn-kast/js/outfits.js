@@ -2,20 +2,21 @@
 import { GELEGENHEDEN, categorie, draagt } from './data.js';
 import * as db from './db.js';
 import { klaar, laadFotos } from './store.js';
-import { maakOutfits, alternatieven, waarom, kans, sleutel, ids, PLEKKEN } from './regels.js';
+import { maakOutfits, alternatieven, waarom, kans, bezwaar, sleutel, ids, PLEKKEN } from './regels.js';
 import { haalWeer, mijnPlek, zoekPlaats, vandaag } from './weer.js';
 import { leg, HOOGTE } from './collage.js';
 import { naam, omschrijving, tegel } from './kast.js';
 import { aiAan } from './ai.js';
 import { esc, $, chips, venster, toast, icoon } from './ui.js';
 
-let el, s = { gel: 'vrij', weer: null, plek: null, dag: 'vandaag', outfits: [], gezien: [], meldingen: [], kansen: {}, gemerkt: '' }, bezigWeer = false, foutWeer = '', vraagNr = 0;
+let el, s = { gel: 'vrij', weer: null, plek: null, dag: 'vandaag', outfits: [], gezien: [], meldingen: [], kansen: {}, gemerkt: '', met: '', metDag: '' }, bezigWeer = false, foutWeer = '', vraagNr = 0;
 const bewaar = () => db.zetMeta('outfits', s);
 
 export async function begin(sectie) {
   el = sectie;
   s = { ...s, ...(await db.leesMeta('outfits')) };
   if (s.weer?.bron === 'zelf' && s.weer.voor !== vandaag()) s.weer = null; // eigen keuze geldt één dag
+  if (s.metDag !== vandaag()) s.met = ''; // wat je aan wilt, geldt één dag
   el.innerHTML = '<header><h1>Outfits</h1></header><div class="keuze"></div><div class="resultaat"></div>';
   el.addEventListener('click', klik);
 }
@@ -27,10 +28,19 @@ const vol = o => { const alle = new Map(klaar().map(i => [i.id, i])); return Obj
 const heel = o => { const v = vol(o); return PLEKKEN.every(p => !o[p] || v[p]) && v.boven && v.broek && v.schoen; };
 // Verandert er iets aan je markeringen, dan maken we nieuwe outfits.
 const gemerkt = () => klaar().filter(i => draagt(i) !== 'gewoon').map(i => i.id + draagt(i)).sort().join();
-const past = o => Object.entries(vol(o)).every(([p, i]) => i.cat === p && i.gelegenheden.includes(s.gel));
+const past = o => Object.entries(vol(o)).every(([p, i]) => i.cat === p && (i.id === s.met || i.gelegenheden.includes(s.gel)));
+const gekozenStuk = () => s.met ? klaar().find(i => i.id === s.met) : null;
+
+/** Maak outfits rond één kledingstuk dat je graag aan wilt. */
+export function neemStuk(i) {
+  s.met = i.id; s.metDag = vandaag(); s.outfits = []; s.gezien = [];
+  if (!i.gelegenheden.includes(s.gel)) s.gel = i.gelegenheden.includes('vrij') ? 'vrij' : i.gelegenheden[0] || s.gel;
+  bewaar();
+}
 
 /** Wordt aangeroepen als het tabblad opent en als de kast verandert. */
 export async function teken(open) {
+  if (s.met && !gekozenStuk()) { s.met = ''; s.outfits = []; } // verwijderd uit de kast
   // De bewaarde voorspelling is van gisteren of ouder dan een uur: opnieuw ophalen.
   if (open && s.plek && s.weer?.bron !== 'zelf' && !bezigWeer && (!s.weer || s.weer.voor < vandaag() || (s.weer.dag === 'morgen' && s.weer.voor === vandaag()) || Date.now() - s.weer.opgehaald > 36e5)) weerOphalen();
   if (s.weer && (!s.outfits.length || s.gemerkt !== gemerkt() || !s.outfits.every(o => heel(o) && past(o)))) maak(false);
@@ -40,7 +50,7 @@ export async function teken(open) {
 function maak(nieuw) {
   if (!s.weer) return;
   if (!nieuw) s.gezien = [];
-  const r = maakOutfits(klaar(), s.gel, s.weer, { gezien: s.gezien, kansen: s.kansen });
+  const r = maakOutfits(klaar(), s.gel, s.weer, { gezien: s.gezien, kansen: s.kansen, met: gekozenStuk() });
   if (r.op) { s.gezien = []; if (nieuw) toast('Je hebt alle goede combinaties gezien, dus ik begin opnieuw.'); }
   s.outfits = r.outfits; s.meldingen = r.meldingen;
   s.gemerkt = gemerkt();
@@ -58,12 +68,13 @@ function weerTekst() {
 }
 
 function scherm() {
-  const [groot, klein] = weerTekst();
-  $('.keuze', el).innerHTML = `<button type="button" class="weer" data-doe="weer"><span><b>${esc(groot)}</b>${klein ? `<small>${esc(klein)}</small>` : ''}</span><span class="tekst">${s.weer ? 'Wijzig' : 'Kies'}</span></button>
+  const [groot, klein] = weerTekst(), stuk = gekozenStuk();
+  $('.keuze', el).innerHTML = `${stuk ? `<div class="metstuk"><img data-id="${stuk.id}" data-soort="thumb" alt=""><p>Outfits met <b>${esc(naam(stuk))}</b><small>${esc(omschrijving(stuk))}</small></p><button type="button" class="tekst" data-doe="los">Laat los</button></div>` : ''}<button type="button" class="weer" data-doe="weer"><span><b>${esc(groot)}</b>${klein ? `<small>${esc(klein)}</small>` : ''}</span><span class="tekst">${s.weer ? 'Wijzig' : 'Kies'}</span></button>
     ${foutWeer ? `<p class="let" role="status">${esc(foutWeer)}</p>` : ''}<h2 class="vraag">Waar ga je heen?</h2>${chips('gel', GELEGENHEDEN, s.gel)}`;
+  laadFotos($('.keuze', el), true);
   const doel = $('.resultaat', el);
   if (!s.weer) { doel.innerHTML = bezigWeer ? '' : `<div class="leeg"><h2>Eerst het weer</h2><p>Dan weet ik of je een jas nodig hebt.</p><button type="button" class="knop vol" data-doe="weer">Kies het weer</button></div>`; return; }
-  const m = s.meldingen.map(x => `<li>${esc(x.tekst)}</li>`).join('');
+  const m = [stuk && bezwaar(stuk, s.gel, s.weer), ...s.meldingen.map(x => x.tekst)].filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('');
   doel.innerHTML = `${m ? `<ul class="mist">${m}</ul>` : ''}${s.outfits.map(kaart).join('')}
     ${s.outfits.length ? '<button type="button" class="knop vol nieuw" data-doe="nieuw">Geef nieuwe outfits</button>' : '<div class="leeg"><h2>Nog geen outfit mogelijk</h2><p>Een outfit heeft minstens een bovenstuk, een broek en schoenen nodig die bij de gelegenheid en het weer passen.</p></div>'}`;
   laadFotos(doel);
@@ -80,6 +91,7 @@ function klik(e) {
   if (k) { if (s.gel === k.dataset.w) return; s.gel = k.dataset.w; maak(false); bewaar(); return scherm(); }
   if (!b) return;
   if (b.dataset.doe === 'weer') openWeer();
+  if (b.dataset.doe === 'los') { s.met = ''; maak(false); bewaar(); scherm(); }
   if (b.dataset.doe === 'nieuw') { maak(true); scherm(); $('.resultaat', el).scrollIntoView({ block: 'start' }); }
   if (b.dataset.doe === 'vervang') openVervang(+b.dataset.n, b.dataset.p);
   if (b.dataset.doe === 'stylist') {
