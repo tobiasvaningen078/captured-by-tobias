@@ -16,6 +16,7 @@ Digitale kledingkast voor op de iPhone. Foto's van kleding worden op het toestel
 - **Pasvorm**: strak, normaal, ruim of baggy, voor bovenstukken, truien, broeken en jassen. De outfitregels kiezen liever één wijd stuk per outfit en leggen geen ruim stuk onder een strak stuk.
 - **Favoriet en weinig gedragen**: dit markeer je zelf, per stuk of in één keer met de knop op het tabblad Kast. De app houdt niet bij wat je draagt. Favorieten komen iets vaker voor in outfits. Van elke drie outfits heeft er minstens één iets dat je weinig draagt, als dat bij het weer en de gelegenheid past en er goed uitziet. Wat het minst is voorgesteld, gaat voor.
 - **Outfit rond één stuk**: met de knop "Maak hier een outfit mee" zit dat stuk in elke outfit, ook als het weer of de gelegenheid er niet bij past. De app zegt dat er dan bij. De keuze geldt tot je hem loslaat of tot de volgende dag.
+- **Longsleeve onder een trui**: dat combineert de app nooit, ook de stylist niet. Onder een vest, cardigan of spencer mag het wel.
 - **Mislukt uitknippen**: de originele foto blijft bruikbaar, ook in outfits. Loopt de app twee keer vast op een foto, dan slaat hij het uitknippen daarvan over.
 - **Weer**: Open-Meteo, gratis en zonder account. De locatie wordt afgerond op ongeveer een kilometer.
 - **Back-up**: een gewoon zip-bestand. Terugzetten wist niets, het vult de kast aan. Voorbeelden gaan niet mee.

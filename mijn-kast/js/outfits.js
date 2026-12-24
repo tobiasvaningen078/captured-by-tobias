@@ -2,7 +2,7 @@
 import { GELEGENHEDEN, categorie, draagt } from './data.js';
 import * as db from './db.js';
 import { klaar, laadFotos } from './store.js';
-import { maakOutfits, alternatieven, waarom, kans, bezwaar, sleutel, ids, PLEKKEN } from './regels.js';
+import { maakOutfits, alternatieven, waarom, kans, bezwaar, magSamen, sleutel, ids, PLEKKEN } from './regels.js';
 import { haalWeer, mijnPlek, zoekPlaats, vandaag } from './weer.js';
 import { leg, HOOGTE } from './collage.js';
 import { naam, omschrijving, tegel } from './kast.js';
@@ -28,7 +28,7 @@ const vol = o => { const alle = new Map(klaar().map(i => [i.id, i])); return Obj
 const heel = o => { const v = vol(o); return PLEKKEN.every(p => !o[p] || v[p]) && v.boven && v.broek && v.schoen; };
 // Verandert er iets aan je markeringen, dan maken we nieuwe outfits.
 const gemerkt = () => klaar().filter(i => draagt(i) !== 'gewoon').map(i => i.id + draagt(i)).sort().join();
-const past = o => Object.entries(vol(o)).every(([p, i]) => i.cat === p && (i.id === s.met || i.gelegenheden.includes(s.gel)));
+const past = o => magSamen(vol(o)) && Object.entries(vol(o)).every(([p, i]) => i.cat === p && (i.id === s.met || i.gelegenheden.includes(s.gel)));
 const gekozenStuk = () => s.met ? klaar().find(i => i.id === s.met) : null;
 
 /** Maak outfits rond één kledingstuk dat je graag aan wilt. */

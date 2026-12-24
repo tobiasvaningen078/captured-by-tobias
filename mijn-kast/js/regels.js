@@ -86,6 +86,10 @@ function patroonScore(stukken) {
   return groot.length > 2 ? -7 : 0;
 }
 
+// ---------- wat nooit mag ----------
+/** Een longsleeve gaat nooit onder een trui. Onder een open vest of cardigan, of een spencer zonder mouwen, mag het wel. */
+export const magSamen = o => !(o.boven?.sub === 'longsleeve' && o.trui && !['vest', 'cardigan', 'spencer'].includes(o.trui.sub));
+
 // ---------- hoe netjes ----------
 const DOEL = { werk: 2.8, school: 2.2, vrij: 2, eten: 3.6, feest: 4 };
 function stijlScore(stukken, gel) {
@@ -204,7 +208,7 @@ export function maakOutfits(items, gel, w, { gezien = [], kansen = {}, met: vast
     for (const { o } of k) for (const schoen of S) { const st = [o.boven, o.broek, schoen]; v.push({ o: { ...o, schoen }, s: kleurScore(st) + stijlScore(st, gel) + (w.regen && schoen.regen ? 1.2 : 0) + ruis() }); }
     v = besteMet(v, 160, 14 * keus);
     let m = [];
-    for (const { o } of v) for (const trui of [null, ...TR]) { const n = trui ? { ...o, trui } : o; m.push({ o: n, s: pasvormScore(lijst(n)) + kleurScore(lijst(n)) + patroonScore(lijst(n)) + stijlScore(lijst(n), gel) + ruis() }); }
+    for (const { o } of v) for (const trui of [null, ...TR]) { const n = trui ? { ...o, trui } : o; if (magSamen(n)) m.push({ o: n, s: pasvormScore(lijst(n)) + kleurScore(lijst(n)) + patroonScore(lijst(n)) + stijlScore(lijst(n), gel) + ruis() }); }
     // Warmte beslist pas aan het eind, dus houd hier outfits met én zonder trui over.
     m = [...besteMet(m.filter(x => !x.o.trui), 110, 12 * keus), ...besteMet(m.filter(x => x.o.trui), 150, 14 * keus)];
     let e = [];
@@ -311,7 +315,7 @@ export function alternatieven(items, outfit, plek, gel, w) {
   const vast = { ...outfit }, huidig = outfit[plek]?.id;
   delete vast[plek];
   const ok = items.filter(i => past(i, gel, w)), voorraad = { regenjas: ok.some(i => i.cat === 'jas' && i.regen) };
-  return ok.filter(i => i.cat === plek && i.id !== huidig)
+  return ok.filter(i => i.cat === plek && i.id !== huidig && magSamen({ ...vast, [plek]: i }))
     .map(i => ({ i, s: score(lijst({ ...vast, [plek]: i }), gel, w, voorraad) }))
     .sort((a, b) => b.s - a.s).map(x => x.i);
 }
