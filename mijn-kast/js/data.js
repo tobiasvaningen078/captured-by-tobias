@@ -102,6 +102,8 @@ export const CATEGORIEEN = [
     s('leren', 'Leren jas', 'de', 2, 3, alles),
     s('colbert', 'Colbert', 'het', 1, 5, ['werk', 'eten', 'feest']),
     s('bodywarmer', 'Bodywarmer', 'de', 2, 2, dagelijks),
+    s('zomerjas', 'Zomerjas', 'de', 1, 2, alles, { sei: ['lente', 'zomer'] }),
+    s('tussenjas', 'Tussenjas', 'de', 2, 3, alles, { sei: ['lente', 'herfst'] }),
     s('regenjas', 'Regenjas', 'de', 2, 3, alles, { regen: 1 }),
     s('mantel', 'Lange mantel', 'de', 3, 5, ['werk', 'eten', 'feest']),
     s('winterjas', 'Winterjas', 'de', 3, 3, alles, { regen: 1 }),
