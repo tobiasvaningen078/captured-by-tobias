@@ -129,6 +129,16 @@ export const CATEGORIEEN = [
 ];
 
 const kaart = lijst => new Map(lijst.map(x => [x.id, x]));
+// De indeling die je in de kast ziet. Bovenstukken en truien zijn verdeeld per soort. Voor de outfits blijven het gewoon 'boven' en 'trui'.
+const vak = (cat, id, naam, subs) => ({ id: cat + '-' + id, naam, cat, subs });
+export const VAKKEN = [
+  vak('boven', 'tshirt', 'T-shirts', ['tshirt']), vak('boven', 'lang', 'Lange mouwen', ['longsleeve']), vak('boven', 'polo', 'Poloshirts', ['polo']),
+  vak('boven', 'overhemd', 'Overhemden', ['overhemd']), vak('boven', 'tanktop', 'Tanktops', ['tanktop']), vak('boven', 'sport', 'Sportshirts', ['sportshirt']),
+  vak('trui', 'trui', 'Truien', ['trui', 'sweater', 'coltrui', 'spencer', 'fleece']), vak('trui', 'hoodie', 'Hoodies', ['hoodie']), vak('trui', 'vest', 'Vesten', ['vest', 'cardigan']),
+  ...CATEGORIEEN.filter(c => c.id !== 'boven' && c.id !== 'trui').map(c => ({ id: c.id, naam: c.naam, cat: c.id, subs: c.subs.map(x => x.id) })),
+];
+export const vakVan = i => VAKKEN.find(v => v.cat === i.cat && v.subs.includes(i.sub)) || VAKKEN.find(v => v.cat === i.cat);
+
 const kl = kaart(KLEUREN), ca = kaart(CATEGORIEEN), ge = kaart(GELEGENHEDEN), pa = kaart(PATRONEN), pv = kaart(PASVORMEN);
 const su = new Map(CATEGORIEEN.flatMap(c => c.subs.map(x => [c.id + '/' + x.id, x])));
 export const kleur = id => kl.get(id);

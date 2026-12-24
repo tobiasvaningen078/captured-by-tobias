@@ -1,5 +1,5 @@
 // Tabblad Kast en het beheer (back-up, voorbeelden).
-import { CATEGORIEEN, KLEUREN, SEIZOENEN, GELEGENHEDEN, PASVORMEN, DRAAG, draagt, heeftPasvorm, kleur, sub, patroon, pasvorm } from './data.js';
+import { CATEGORIEEN, VAKKEN, vakVan, KLEUREN, SEIZOENEN, GELEGENHEDEN, PASVORMEN, DRAAG, draagt, heeftPasvorm, kleur, sub, patroon, pasvorm } from './data.js';
 import * as db from './db.js';
 import { staat, klaar, wachtend, inTeVullen, eigen, herlaad, laadFotos, vergeetFoto } from './store.js';
 import { rij, voegToe, start } from './wachtrij.js';
@@ -66,14 +66,16 @@ const balk = (t, deel, sub) => `<div class="melding" role="status"><p><b>${t}</b
 
 function gefilterd() {
   const z = f.zoek.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return klaar().filter(i => (f.cat === 'alles' || i.cat === f.cat) && (!f.kleur || i.kleuren?.includes(f.kleur)) && (!f.seizoen || i.seizoenen?.includes(f.seizoen)) && (!f.gel || i.gelegenheden?.includes(f.gel)) && (!f.pas || (heeftPasvorm(i.cat) && pasvorm(i)?.id === f.pas)) && (!f.draag || draagt(i) === f.draag)
-    && z.every(w => [naam(i), CATEGORIEEN.find(c => c.id === i.cat)?.naam, ...(i.kleuren || []).map(k => kleur(k)?.naam), patroon(i.patroon)?.naam, heeftPasvorm(i.cat) && pasvorm(i)?.naam, i.materiaal, i.merk, i.maat, i.notitie].join(' ').toLowerCase().includes(w)));
+  return klaar().filter(i => (f.cat === 'alles' || vakVan(i)?.id === f.cat) && (!f.kleur || i.kleuren?.includes(f.kleur)) && (!f.seizoen || i.seizoenen?.includes(f.seizoen)) && (!f.gel || i.gelegenheden?.includes(f.gel)) && (!f.pas || (heeftPasvorm(i.cat) && pasvorm(i)?.id === f.pas)) && (!f.draag || draagt(i) === f.draag)
+    && z.every(w => [naam(i), CATEGORIEEN.find(c => c.id === i.cat)?.naam, vakVan(i)?.naam, ...(i.kleuren || []).map(k => kleur(k)?.naam), patroon(i.patroon)?.naam, heeftPasvorm(i.cat) && pasvorm(i)?.naam, i.materiaal, i.merk, i.maat, i.notitie].join(' ').toLowerCase().includes(w)));
 }
 
 function tekenStukken() {
-  const alle = klaar(), l = gefilterd(), actief = [f.kleur, f.seizoen, f.gel, f.pas, f.draag].filter(Boolean).length;
+  const alle = klaar(), tel = v => alle.filter(i => vakVan(i) === v).length;
+  if (f.cat !== 'alles' && !tel(VAKKEN.find(v => v.id === f.cat))) f.cat = 'alles'; // het laatste stuk uit dit vak is weg
+  const l = gefilterd(), actief = [f.kleur, f.seizoen, f.gel, f.pas, f.draag].filter(Boolean).length;
   const balkje = $('.catbalk', el), x = balkje.scrollLeft;
-  balkje.innerHTML = [{ id: 'alles', naam: 'Alles' }, ...CATEGORIEEN].map(c => { const n = c.id === 'alles' ? alle.length : alle.filter(i => i.cat === c.id).length; return `<button type="button" data-doe="cat" data-w="${c.id}" aria-pressed="${f.cat === c.id}">${c.naam} <span>${n}</span></button>`; }).join('');
+  balkje.innerHTML = [{ id: 'alles', naam: 'Alles' }, ...VAKKEN.filter(tel)].map(c => { const n = c.id === 'alles' ? alle.length : tel(c); return `<button type="button" data-doe="cat" data-w="${c.id}" aria-pressed="${f.cat === c.id}">${c.naam} <span>${n}</span></button>`; }).join('');
   balkje.scrollLeft = x;
   $('[data-doe=filter]', el).classList.toggle('aan', actief > 0);
   $('[data-doe=filter]', el).setAttribute('aria-label', actief ? `Filter, ${actief} actief` : 'Filter');
@@ -81,7 +83,7 @@ function tekenStukken() {
   const doel = $('.stukken', el);
   if (!alle.length) doel.innerHTML = `<div class="leeg"><h2>Je kast is nog leeg</h2><p>Leg een kledingstuk plat op een egale ondergrond en maak een foto van bovenaf. De achtergrond verdwijnt vanzelf.</p></div>`;
   else if (!l.length) doel.innerHTML = `<div class="leeg"><h2>Niets gevonden</h2><p>Geen kledingstuk past bij deze keuze.</p><button type="button" class="knop" data-doe="allesweer">Toon alles</button></div>`;
-  else doel.innerHTML = CATEGORIEEN.filter(c => l.some(i => i.cat === c.id)).map(c => `<section><h2>${c.naam}</h2><div class="raster">${l.filter(i => i.cat === c.id).map(i => tegel(i)).join('')}</div></section>`).join('')
+  else doel.innerHTML = VAKKEN.filter(c => l.some(i => vakVan(i) === c)).map(c => `<section><h2>${c.naam}</h2><div class="raster">${l.filter(i => vakVan(i) === c).map(i => tegel(i)).join('')}</div></section>`).join('')
     + (actief || f.zoek ? '<button type="button" class="tekst" data-doe="allesweer">Wis zoeken en filters</button>' : '');
   laadFotos(doel);
 }
@@ -118,7 +120,7 @@ function openMarkeer() {
   const l = klaar(), nu = new Map(l.map(i => [i.id, draagt(i)]));
   const d = venster('', { soort: 'vol', titel: 'Markeer je kleding', dicht: () => { if (veranderd) rijBewaar.then(herlaad); } }), doel = $('.inhoud', d);
   d.classList.add('markeren');
-  doel.innerHTML = `<div class="kiezer"></div>${CATEGORIEEN.filter(c => l.some(i => i.cat === c.id)).map(c => `<h3>${c.naam}</h3><div class="raster">${l.filter(i => i.cat === c.id).map(i => tegel({ ...i, draag: 'gewoon' }, 'merk')).join('')}</div>`).join('')}<div class="voet"><button type="button" class="knop vol" data-sluit>Klaar</button></div>`;
+  doel.innerHTML = `<div class="kiezer"></div>${VAKKEN.filter(c => l.some(i => vakVan(i) === c)).map(c => `<h3>${c.naam}</h3><div class="raster">${l.filter(i => vakVan(i) === c).map(i => tegel({ ...i, draag: 'gewoon' }, 'merk')).join('')}</div>`).join('')}<div class="voet"><button type="button" class="knop vol" data-sluit>Klaar</button></div>`;
   const t = () => {
     const n = [...nu.values()].filter(x => x === soort).length;
     $('.kiezer', doel).innerHTML = `${chips('soort', DRAAG.filter(x => x.id !== 'gewoon'), soort)}<p class="hint" role="status">${soort === 'vaak' ? 'Tik op wat je vaak draagt of extra leuk vindt.' : 'Tik op wat je te weinig draagt. Daar maakt de app outfits mee.'} ${n ? `${n} gekozen.` : ''}</p>`;
