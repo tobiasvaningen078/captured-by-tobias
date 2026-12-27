@@ -167,14 +167,14 @@ async function openBeheer() {
   const t = async () => {
     const laatste = await db.leesMeta('backup'), n = eigen().length, vb = staat.items.some(i => i.voorbeeld);
     let ruimte = ''; try { const s = await navigator.storage.estimate(); if (s.usage) ruimte = `De app gebruikt nu ongeveer ${Math.max(1, Math.round(s.usage / 1e6))} MB op dit toestel.`; } catch { /* niet belangrijk */ }
-    doel.innerHTML = `<h3>Back-up maken</h3><p>${laatste ? `Laatste back-up: ${datum(laatste)}.` : 'Je hebt nog geen back-up gemaakt.'} ${n ? 'Je kleding en foto\'s komen in één bestand.' : 'Voeg eerst eigen kleding toe. Voorbeelden gaan niet mee in de back-up.'}</p>
+    doel.innerHTML = `<h3>Back-up maken</h3><p>${laatste ? `Laatste back-up: ${datum(laatste)}.` : 'Je hebt nog geen back-up gemaakt.'} ${n ? 'Je kleding, foto\'s, koffers en bewaarde outfits komen in één bestand.' : 'Voeg eerst eigen kleding toe. Voorbeelden gaan niet mee in de back-up.'}</p>
       ${bezig ? `<p role="status"><b>${bezig}</b></p>` : klaarBestand ? `<p><b>Je back-up is klaar (${Math.max(0.1, klaarBestand.size / 1e6).toFixed(1).replace('.', ',')} MB).</b> Bewaar hem in Bestanden, bijvoorbeeld in iCloud Drive.</p><button type="button" class="knop vol" data-b="op">Bewaar het bestand</button>`
         : `<button type="button" class="knop vol" data-b="maak" ${n ? '' : 'disabled'}>Maak back-up</button>`}
       <h3>Back-up terugzetten</h3><p>Kledingstukken uit het bestand komen in je kast. Wat er al staat, blijft staan. Staat een stuk er al in, dan wordt het de versie uit de back-up.</p>
       <button type="button" class="knop" data-b="terug" ${bezig ? 'disabled' : ''}>Kies een back-upbestand</button><input type="file" accept=".zip,application/zip" hidden>
       <h3>Voorbeeldkleding</h3><p>${vb ? 'Er staat getekende voorbeeldkleding in je kast.' : 'Er staat geen voorbeeldkleding in je kast.'}</p>
       <button type="button" class="knop" data-b="${vb ? 'wis' : 'laad'}">${vb ? 'Verwijder alle voorbeelden' : 'Zet voorbeelden in mijn kast'}</button>
-      <h3>Privacy</h3><p>Je kleding en foto's staan alleen op dit toestel. Voor het weer gaat je plaats of locatie naar de weerdienst Open-Meteo. Gebruik je de stylist of Vul in met AI, dan gaan je kledinglijst of de foto van dat kledingstuk naar Claude. Gebruik je Maak netter, dan gaat de foto van dat kledingstuk naar Google. ${ruimte}</p>`;
+      <h3>Privacy</h3><p>Je kleding en foto's staan alleen op dit toestel. Voor het weer gaat je plaats, reisbestemming of locatie naar de weerdienst Open-Meteo. Gebruik je de stylist of Vul in met AI, dan gaan je kledinglijst of de foto van dat kledingstuk naar Claude. Gebruik je Maak netter, dan gaat de foto van dat kledingstuk naar Google. ${ruimte}</p>`;
   };
   doel.addEventListener('click', async e => {
     const b = e.target.closest('[data-b]')?.dataset.b; if (!b || bezig) return;

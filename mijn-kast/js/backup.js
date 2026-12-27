@@ -25,7 +25,7 @@ export async function maakBackup(voortgang) {
     lijst.push(kopje(0x02014b50, [[2, 20], ...basis, [2, 0], [2, 0], [2, 0], [4, 0], [4, plek]]), n);
     plek += kop.length + n.length + u8.length;
   };
-  const inhoud = { app: 'mijn-kast', versie: 1, gemaakt: nu.toISOString(), items };
+  const inhoud = { app: 'mijn-kast', versie: 1, gemaakt: nu.toISOString(), items, koffers: await db.leesMeta('koffers') || [], bewaard: await db.leesMeta('bewaard') || [] };
   erbij('kast.json', tekst.encode(JSON.stringify(inhoud, null, 1)));
   for (const [k, i] of items.entries()) {
     voortgang?.(k + 1, items.length);
@@ -73,11 +73,11 @@ export async function openBackup(file) {
   if (j?.app !== 'mijn-kast' || !Array.isArray(j.items)) throw new Error(FOUT);
   if (j.versie > 1) throw new Error('Deze back-up komt uit een nieuwere versie van de app. Vernieuw de app eerst.');
   const items = j.items.filter(i => i && typeof i.id === 'string' && /^[\w-]+$/.test(i.id));
-  return { file, op, items, gemaakt: j.gemaakt };
+  return { file, op, items, gemaakt: j.gemaakt, los: { koffers: j.koffers, bewaard: j.bewaard } };
 }
 
 // Zet terug zonder iets te wissen: stukken uit de back-up komen erbij of worden bijgewerkt.
-export async function zetTerug({ file, op, items, gemaakt }, voortgang) {
+export async function zetTerug({ file, op, items, gemaakt, los = {} }, voortgang) {
   let fout = 0;
   for (const [k, i] of items.entries()) {
     voortgang?.(k + 1, items.length);
@@ -90,6 +90,10 @@ export async function zetTerug({ file, op, items, gemaakt }, voortgang) {
       if (!fotos.orig && !fotos.cut) { fout++; continue; }
       await db.bewaar(i, fotos);
     } catch (e) { if (e?.name === 'QuotaExceededError') throw new Error('Er is te weinig ruimte op je toestel om alles terug te zetten.'); console.warn(e); fout++; }
+  }
+  for (const soort of ['koffers', 'bewaard']) {
+    const uit = (Array.isArray(los[soort]) ? los[soort] : []).filter(x => x && typeof x.id === 'string');
+    if (uit.length) await db.zetMeta(soort, [...uit, ...(await db.leesMeta(soort) || []).filter(x => !uit.some(y => y.id === x.id))]);
   }
   const vorige = await db.leesMeta('backup');
   if (!vorige && gemaakt) await db.zetMeta('backup', Date.parse(gemaakt) || Date.now());

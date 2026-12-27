@@ -17,6 +17,8 @@ Digitale kledingkast voor op de iPhone. Foto's van kleding worden op het toestel
 - **Favoriet en weinig gedragen**: dit markeer je zelf, per stuk of in één keer met de knop op het tabblad Kast. De app houdt niet bij wat je draagt. Favorieten komen iets vaker voor in outfits. Van elke drie outfits heeft er minstens één iets dat je weinig draagt, als dat bij het weer en de gelegenheid past en er goed uitziet. Wat het minst is voorgesteld, gaat voor.
 - **Outfit rond één stuk**: met de knop "Maak hier een outfit mee" zit dat stuk in elke outfit, ook als het weer of de gelegenheid er niet bij past. De app zegt dat er dan bij. De keuze geldt tot je hem loslaat of tot de volgende dag.
 - **Longsleeve onder een trui**: dat combineert de app nooit, ook de stylist niet. Onder een vest, cardigan of spencer mag het wel.
+- **Koffer**: `js/inpakken.js` kiest per dag een outfit en telt mee hoeveel ruimte elk extra stuk kost, zodat broeken, schoenen en jassen vaker terugkomen. Bovenstukken komen liefst maar één keer per week voor. Tot 16 dagen vooruit gebruikt de app de verwachting van Open-Meteo, daarna het gemiddelde van dezelfde dagen in de afgelopen drie jaar. Lukt het weer niet, dan kies je het zelf.
+- **Bewaarde outfits en koffers**: staan op het toestel en gaan mee in de back-up.
 - **Mislukt uitknippen**: de originele foto blijft bruikbaar, ook in outfits. Loopt de app twee keer vast op een foto, dan slaat hij het uitknippen daarvan over.
 - **Weer**: Open-Meteo, gratis en zonder account. De locatie wordt afgerond op ongeveer een kilometer.
 - **Back-up**: een gewoon zip-bestand. Terugzetten wist niets, het vult de kast aan. Voorbeelden gaan niet mee.

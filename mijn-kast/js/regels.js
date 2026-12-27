@@ -187,6 +187,37 @@ function besteMet(kandidaten, n, perStuk) {
   return uit;
 }
 
+// Stelt combinaties samen en geeft ze terug met hun score, de beste eerst.
+function stelSamen({ gel, w, voorraad, ruis, vast, keus }, T, B, S, TR, J, A) {
+  let k = [];
+  for (const boven of T) for (const broek of B) k.push({ o: { boven, broek }, s: pasvormScore([boven, broek]) + kleurScore([boven, broek]) + patroonScore([boven, broek]) + stijlScore([boven, broek], gel) + ruis() });
+  k = besteMet(k, 120, 10 * keus);
+  let v = [];
+  for (const { o } of k) for (const schoen of S) { const st = [o.boven, o.broek, schoen]; v.push({ o: { ...o, schoen }, s: kleurScore(st) + stijlScore(st, gel) + (w.regen && schoen.regen ? 1.2 : 0) + ruis() }); }
+  v = besteMet(v, 160, 14 * keus);
+  let m = [];
+  for (const { o } of v) for (const trui of [null, ...TR]) { const n = trui ? { ...o, trui } : o; if (magSamen(n)) m.push({ o: n, s: pasvormScore(lijst(n)) + kleurScore(lijst(n)) + patroonScore(lijst(n)) + stijlScore(lijst(n), gel) + ruis() }); }
+  // Warmte beslist pas aan het eind, dus houd hier outfits met én zonder trui over.
+  m = [...besteMet(m.filter(x => !x.o.trui), 110, 12 * keus), ...besteMet(m.filter(x => x.o.trui), 150, 14 * keus)];
+  let e = [];
+  for (const { o } of m) for (const jas of [null, ...J]) { const n = jas ? { ...o, jas } : o; e.push({ o: n, s: score(lijst(n), gel, w, voorraad) + ruis() }); }
+  if (vast && vast.cat !== 'acc') e = e.filter(x => x.o[vast.cat]);
+  e = besteMet(e, 400, 40 * keus);
+  for (const x of e) {
+    let best = null, bs = vast?.cat === 'acc' ? -Infinity : accScore(null);
+    for (const a of A) { const st = [...lijst(x.o), a], s = accScore(a, w, st, gel) + kleurScore(st) - kleurScore(lijst(x.o)) + (sub(a)?.f > 3 && stijlLaag(x.o) ? -1.5 : 0) + ruis() * 0.75; if (s > bs) { bs = s; best = a; } }
+    if (best) x.o.acc = best;
+    x.s += bs;
+  }
+  return e.sort((a, b) => b.s - a.s);
+}
+/** Alle goede combinaties voor één dag met hun score, voor het inpakken van een koffer. */
+export function rangschik(items, gel, w, toeval = Math.random) {
+  const ok = items.filter(i => past(i, gel, w)), per = ['boven', 'broek', 'schoen', 'trui', 'jas', 'acc'].map(c => ok.filter(i => i.cat === c));
+  if (!per[0].length || !per[1].length || !per[2].length) return [];
+  return stelSamen({ gel, w, voorraad: { regenjas: per[4].some(j => j.regen) }, ruis: () => toeval() * 1.1, vast: null, keus: 1 }, ...per);
+}
+
 /**
  * items: kledingstukken met complete gegevens. gel: gelegenheid. weer: { temp, regen }.
  * gezien: sleutels van outfits die al getoond zijn. kansen: hoe vaak een weinig gedragen stuk al is voorgesteld, per id.
@@ -200,29 +231,7 @@ export function maakOutfits(items, gel, w, { gezien = [], kansen = {}, met: vast
   const voorraad = { regenjas: J.some(j => j.regen) }, eerder = new Set(gezien);
   const ruis = () => toeval() * 1.1;
 
-  const bouw = (T, B, S, TR, J, A) => {
-    let k = [];
-    for (const boven of T) for (const broek of B) k.push({ o: { boven, broek }, s: pasvormScore([boven, broek]) + kleurScore([boven, broek]) + patroonScore([boven, broek]) + stijlScore([boven, broek], gel) + ruis() });
-    k = besteMet(k, 120, 10 * keus);
-    let v = [];
-    for (const { o } of k) for (const schoen of S) { const st = [o.boven, o.broek, schoen]; v.push({ o: { ...o, schoen }, s: kleurScore(st) + stijlScore(st, gel) + (w.regen && schoen.regen ? 1.2 : 0) + ruis() }); }
-    v = besteMet(v, 160, 14 * keus);
-    let m = [];
-    for (const { o } of v) for (const trui of [null, ...TR]) { const n = trui ? { ...o, trui } : o; if (magSamen(n)) m.push({ o: n, s: pasvormScore(lijst(n)) + kleurScore(lijst(n)) + patroonScore(lijst(n)) + stijlScore(lijst(n), gel) + ruis() }); }
-    // Warmte beslist pas aan het eind, dus houd hier outfits met én zonder trui over.
-    m = [...besteMet(m.filter(x => !x.o.trui), 110, 12 * keus), ...besteMet(m.filter(x => x.o.trui), 150, 14 * keus)];
-    let e = [];
-    for (const { o } of m) for (const jas of [null, ...J]) { const n = jas ? { ...o, jas } : o; e.push({ o: n, s: score(lijst(n), gel, w, voorraad) + ruis() }); }
-    if (vast && vast.cat !== 'acc') e = e.filter(x => x.o[vast.cat]);
-    e = besteMet(e, 400, 40 * keus);
-    for (const x of e) {
-      let best = null, bs = vast?.cat === 'acc' ? -Infinity : accScore(null);
-      for (const a of A) { const st = [...lijst(x.o), a], s = accScore(a, w, st, gel) + kleurScore(st) - kleurScore(lijst(x.o)) + (sub(a)?.f > 3 && stijlLaag(x.o) ? -1.5 : 0) + toeval() * 0.8; if (s > bs) { bs = s; best = a; } }
-      if (best) x.o.acc = best;
-      x.s += bs;
-    }
-    return e.sort((a, b) => b.s - a.s);
-  };
+  const bouw = (...per) => stelSamen({ gel, w, voorraad, ruis, vast, keus }, ...per);
   const e = bouw(T, B, S, TR, J, A);
 
   // Kies drie outfits die echt van elkaar verschillen: nooit hetzelfde bovenstuk of dezelfde trui
