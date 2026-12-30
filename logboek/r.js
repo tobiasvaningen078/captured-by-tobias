@@ -215,7 +215,7 @@ function rPrint() {
   document.title = `Rapport ${rMonthLabel(priv.rMonth)}`;
   const done = () => { document.title = old; priv.picking = 0; priv.lastTouch = Date.now(); removeEventListener('afterprint', done); };
   addEventListener('afterprint', done);
-  try { window.print(); } catch (e) { done(); toast('Printen lukt hier niet'); }
+  try { window.print(); } catch (e) { done(); toast('Bewaren als pdf lukt hier niet. Maak anders een screenshot.'); }
 }
 
 document.addEventListener('click', e => {
