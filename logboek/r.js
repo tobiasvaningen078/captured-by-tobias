@@ -1,7 +1,7 @@
 'use strict';
 /* ============ Maandrapport in het verborgen deel (om te bewaren als pdf) ============ */
-const R_MAST = '#9b5de5', R_SEX = '#ff6b6b';
-const R_RAINBOW = ['#ff6b6b', '#ff9f43', '#ffc94d', '#3ecf9b', '#4dabf7', '#9b5de5', '#f15bb5'];
+const R_MAST = '#4f46e5', R_SEX = '#e5484d';
+const R_PAL = ['#4f46e5', '#0ea5a4', '#f59e0b', '#e5484d', '#0284c7', '#8b5cf6', '#db2777'];
 const R_WD = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'];
 const R_WD_LONG = ['maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag', 'zondag'];
 
@@ -58,18 +58,18 @@ function rDaily(S) {
     const hm = y(S.per[k].mast), hs = y(S.per[k].sex);
     if (hm) bars += `<rect x="${x.toFixed(1)}" y="${(base - hm).toFixed(1)}" width="${w.toFixed(1)}" height="${hm.toFixed(1)}" rx="2" fill="${R_MAST}"/>`;
     if (hs) bars += `<rect x="${x.toFixed(1)}" y="${(base - hm - hs).toFixed(1)}" width="${w.toFixed(1)}" height="${hs.toFixed(1)}" rx="2" fill="${R_SEX}"/>`;
-    if (!hm && !hs) bars += `<circle cx="${(x + w / 2).toFixed(1)}" cy="${base - 2}" r="1.2" fill="#d9ccb8"/>`;
+    if (!hm && !hs) bars += `<circle cx="${(x + w / 2).toFixed(1)}" cy="${base - 2}" r="1.2" fill="#cbd5e1"/>`;
     if ((i + 1) % 7 === 1 || i === n - 1) bars += `<text x="${(x + w / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle" class="rax">${i + 1}</text>`;
   });
   const mid = Math.round(max / 2);
-  const grid = [max, mid].map(v => `<line x1="0" x2="${W}" y1="${(H - bottom - y(v)).toFixed(1)}" y2="${(H - bottom - y(v)).toFixed(1)}" stroke="#eadfcd" stroke-dasharray="2 4"/><text x="${W}" y="${(H - bottom - y(v) - 3).toFixed(1)}" text-anchor="end" class="rax">${v}</text>`).join('');
-  return `<svg viewBox="0 0 ${W} ${H}" class="rsvg" role="img" aria-label="Aantal keer per dag">${grid}${bars}</svg>`;
+  const grid = [max, mid].map(v => `<line x1="0" x2="${W}" y1="${(H - bottom - y(v)).toFixed(1)}" y2="${(H - bottom - y(v)).toFixed(1)}" stroke="#e2e8f0"/><text x="${W}" y="${(H - bottom - y(v) - 3).toFixed(1)}" text-anchor="end" class="rax">${v}</text>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="rsvg rdaily" role="img" aria-label="Aantal keer per dag">${grid}${bars}</svg>`;
 }
 function rWeekdays(S) {
   const W = 320, H = 130, top = 20, bottom = 20, bw = W / 7, max = Math.max(1, ...S.wd);
   return `<svg viewBox="0 0 ${W} ${H}" class="rsvg" role="img" aria-label="Per dag van de week">${S.wd.map((v, i) => {
     const h = Math.max(4, (v / max) * (H - top - bottom)), x = i * bw + bw * 0.18, w = bw * 0.64;
-    return `<rect x="${x.toFixed(1)}" y="${(H - bottom - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="9" fill="${v ? R_RAINBOW[i] : '#eadfcd'}"/>
+    return `<rect x="${x.toFixed(1)}" y="${(H - bottom - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${v === max && v ? R_MAST : v ? '#c7d2fe' : '#e2e8f0'}"/>
       <text x="${(x + w / 2).toFixed(1)}" y="${(H - bottom - h - 6).toFixed(1)}" text-anchor="middle" class="rval">${v}</text>
       <text x="${(x + w / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle" class="rax">${R_WD[i]}</text>`;
   }).join('')}</svg>`;
@@ -77,9 +77,9 @@ function rWeekdays(S) {
 function rDonut(pairs) {
   const total = pairs.reduce((s, p) => s + p[1], 0), r = 42, C = 2 * Math.PI * r;
   let off = 0;
-  const segs = pairs.map(([, v], i) => { const len = (v / total) * C; const s = `<circle r="${r}" cx="60" cy="60" fill="none" stroke="${R_RAINBOW[(i + 5) % 7]}" stroke-width="22" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 60 60)"/>`; off += len; return s; }).join('');
+  const segs = pairs.map(([, v], i) => { const len = (v / total) * C; const s = `<circle r="${r}" cx="60" cy="60" fill="none" stroke="${R_PAL[i % 7]}" stroke-width="16" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 60 60)"/>`; off += len; return s; }).join('');
   return `<div class="rdonut"><svg viewBox="0 0 120 120" role="img" aria-label="Manieren">${segs}<text x="60" y="58" text-anchor="middle" class="rdn">${total}</text><text x="60" y="74" text-anchor="middle" class="rax">keer</text></svg>
-    <ul>${pairs.map(([n, v], i) => `<li><i style="background:${R_RAINBOW[(i + 5) % 7]}"></i>${esc(n)}<b>${Math.round((v / total) * 100)}%</b></li>`).join('')}</ul></div>`;
+    <ul>${pairs.map(([n, v], i) => `<li><i style="background:${R_PAL[i % 7]}"></i>${esc(n)}<b>${Math.round((v / total) * 100)}%</b></li>`).join('')}</ul></div>`;
 }
 function rCalendar(S) {
   const today = dayKey(new Date());
@@ -88,28 +88,28 @@ function rCalendar(S) {
   S.days.forEach((k, i) => {
     const t = S.tot(k), lv = t === 0 ? 0 : t === 1 ? 1 : t === 2 ? 2 : 3;
     const dots = (S.per[k].mast ? `<i style="background:${R_MAST}"></i>` : '') + (S.per[k].sex ? `<i style="background:${R_SEX}"></i>` : '');
-    cells.push(`<span class="rcd l${lv} ${k > today ? 'fut' : ''}">${k === S.record ? '<em>🏆</em>' : ''}<b>${i + 1}</b><span class="rdots">${dots}</span></span>`);
+    cells.push(`<span class="rcd l${lv} ${k > today ? 'fut' : ''}">${k === S.record ? '<em></em>' : ''}<b>${i + 1}</b><span class="rdots">${dots}</span></span>`);
   });
   return `<div class="rcal">${R_WD.map(d => `<span class="rwd">${d}</span>`).join('')}${cells.join('')}</div>`;
 }
 function rRows(rows) {
-  return rows.map(([emo, label, v, max, color]) => `<div class="rrow"><span class="rre">${emo}</span><span class="rrl">${label}</span><span class="rrb"><span style="width:${max ? Math.max(v ? 6 : 0, (v / max) * 100) : 0}%;background:${color}"></span></span><b>${v}</b></div>`).join('');
+  return rows.map(([emo, label, v, max, color]) => `<div class="rrow"><span class="rrl"><i style="background:${color}"></i>${label}</span><span class="rrb"><span style="width:${max ? Math.max(v ? 6 : 0, (v / max) * 100) : 0}%;background:${color}"></span></span><b>${v}</b></div>`).join('');
 }
 function rSexBlock(S) {
   const n = S.sx.length;
   if (!n) return '<p class="rnone">Geen seks met extra details in deze maand. Vul het formulier in om hier meer te zien.</p>';
   const cnt = f => S.sx.filter(f).length;
   const rows = [
-    ['💞', 'Penetratie', cnt(s => s.pen === 'ja'), '#f15bb5'],
-    ['🍑', 'Vaginaal', cnt(s => (s.penTypes || []).includes('Vaginaal')), '#ff6b6b'],
-    ['🍑', 'Anaal', cnt(s => (s.penTypes || []).includes('Anaal')), '#ff9f43'],
-    ['👅', 'Pijpen', cnt(s => (s.oral || []).includes('Pijpen')), '#9b5de5'],
-    ['👅', 'Beffen', cnt(s => (s.oral || []).includes('Beffen')), '#4dabf7'],
-    ['🎉', 'Partner klaargekomen', cnt(s => s.partnerCame === 'ja'), '#3ecf9b'],
-    ['🧸', 'Met speeltje', cnt(s => s.toy === 'met'), '#ffc94d'],
+    ['', 'Penetratie', cnt(s => s.pen === 'ja'), '#e5484d'],
+    ['', 'Vaginaal', cnt(s => (s.penTypes || []).includes('Vaginaal')), '#e5484d'],
+    ['', 'Anaal', cnt(s => (s.penTypes || []).includes('Anaal')), '#e5484d'],
+    ['', 'Pijpen', cnt(s => (s.oral || []).includes('Pijpen')), '#4f46e5'],
+    ['', 'Beffen', cnt(s => (s.oral || []).includes('Beffen')), '#4f46e5'],
+    ['', 'Partner klaargekomen', cnt(s => s.partnerCame === 'ja'), '#0ea5a4'],
+    ['', 'Met speeltje', cnt(s => s.toy === 'met'), '#f59e0b'],
   ];
   return `<p class="rsmall">Van de ${n} ${n === 1 ? 'keer' : 'keren'} dat je details invulde:</p>` +
-    rows.map(([e, l, v, c]) => `<div class="rrow"><span class="rre">${e}</span><span class="rrl">${l}</span><span class="rrb"><span style="width:${(v / n) * 100}%;background:${c}"></span></span><b>${Math.round((v / n) * 100)}%</b></div>`).join('');
+    rows.map(([e, l, v, c]) => `<div class="rrow"><span class="rrl"><i style="background:${c}"></i>${l}</span><span class="rrb"><span style="width:${(v / n) * 100}%;background:${c}"></span></span><b>${Math.round((v / n) * 100)}%</b></div>`).join('');
 }
 function rMoodLink(S) {
   const byDay = groupByDay();
@@ -118,41 +118,40 @@ function rMoodLink(S) {
   if (a.length < 2 || b.length < 2) return '';
   const fa = avg(a), fb = avg(b);
   const word = Math.abs(fa - fb) < 0.25 ? 'ongeveer even goed' : fa > fb ? 'beter' : 'minder goed';
-  return `<section class="rcard"><h3>😊 En je stemming?</h3>
-    <div class="rvs"><div><b>${nl(fa)}</b><small>op dagen mét</small></div><span>vs</span><div><b>${nl(fb)}</b><small>op dagen zonder</small></div></div>
+  return `<section class="rcard"><h3><span>08</span>Samenhang met stemming</h3>
+    <div class="rvs"><div><b>${nl(fa)}</b><small>op dagen mét</small></div><span>tegen</span><div><b>${nl(fb)}</b><small>op dagen zonder</small></div></div>
     <p class="rsmall">Gemiddelde stemming uit het gewone logboek (1 tot 5). Op dagen dat je iets turfde was je stemming ${word}. Dat is een samenhang, geen oorzaak.</p></section>`;
 }
 function rFacts(S) {
   const out = [];
   const elapsed = S.past.length || 1;
-  if (S.record) out.push(['🏆', `Je recorddag was ${fmtDay(S.record, { weekday: 'long', day: 'numeric', month: 'long' })}, met ${rTimes(S.tot(S.record))}`]);
+  if (S.record) out.push(['', `Je recorddag was ${fmtDay(S.record, { weekday: 'long', day: 'numeric', month: 'long' })}, met ${rTimes(S.tot(S.record))}`]);
   const bestWd = S.wd.indexOf(Math.max(...S.wd));
-  if (S.total) out.push(['📅', `Je favoriete dag van de week: ${R_WD_LONG[bestWd]}`]);
+  if (S.total) out.push(['', `Je favoriete dag van de week: ${R_WD_LONG[bestWd]}`]);
   const topWay = Object.entries(S.ways).sort((x, y) => y[1] - x[1])[0];
-  if (topWay) out.push(['🥇', `Meest gekozen manier: ${esc(topWay[0].toLowerCase())}`]);
-  if (S.streak > 1) out.push(['🔥', `Langste reeks: ${S.streak} dagen op rij`]);
-  if (S.pause > 1) out.push(['🧘', `Langste pauze: ${S.pause} dagen`]);
-  if (S.total) out.push(['📈', `Gemiddeld ${nl((S.total / elapsed) * 7)} keer per week`]);
+  if (topWay) out.push(['', `Meest gekozen manier: ${esc(topWay[0].toLowerCase())}`]);
+  if (S.streak > 1) out.push(['', `Langste reeks: ${S.streak} dagen op rij`]);
+  if (S.pause > 1) out.push(['', `Langste pauze: ${S.pause} dagen`]);
+  if (S.total) out.push(['', `Gemiddeld ${nl((S.total / elapsed) * 7)} keer per week`]);
   const happy = S.feel[3] + S.feel[4], feelN = S.feel.reduce((s, v) => s + v, 0);
-  if (feelN) out.push(['😌', `${Math.round((happy / feelN) * 100)}% van de keren voelde je je erna goed of heel goed`]);
+  if (feelN) out.push(['', `${Math.round((happy / feelN) * 100)}% van de keren voelde je je erna goed of heel goed`]);
   return out;
 }
 
 function rHeadline(S) {
-  if (!S.total) return ['Een rustige maand', '🌙'];
-  if (S.active >= S.past.length * 0.6) return ['Wat een actieve maand', '🚀'];
-  if (S.sex > S.mast) return ['Een maand vol samen', '💞'];
-  return [`${S.total} keer genoten`, '✨'];
+  if (!S.total) return ['Een rustige maand', ''];
+  return [`${S.total} keer in totaal, op ${S.active} van de ${S.past.length} dagen`, ''];
 }
 
 function renderReport() {
   if (!priv.rMonth) priv.rMonth = rThisMonth();
   const S = rStats(priv.rMonth), P = rStats(rShift(priv.rMonth, -1));
   const [head, emo] = rHeadline(S);
-  const diff = (a, b) => a === b ? '<span class="rdf eq">= als vorige maand</span>' : `<span class="rdf ${a > b ? 'up' : 'down'}">${a > b ? '▲' : '▼'} ${Math.abs(a - b)} t.o.v. vorige maand</span>`;
+  const diff = (a, b) => a === b ? '<span class="rdf eq">gelijk aan vorige maand</span>' : `<span class="rdf ${a > b ? 'up' : 'down'}">${a > b ? '+' : '−'}${Math.abs(a - b)} t.o.v. vorige maand</span>`;
   const wayPairs = Object.entries(S.ways).sort((x, y) => y[1] - x[1]);
   const feelMax = Math.max(...S.feel), libMax = Math.max(...S.lib);
   const facts = rFacts(S);
+  const moodHtml = rMoodLink(S);
   const canPrev = priv.rMonth > rFirstMonth(), canNext = priv.rMonth < rThisMonth();
 
   view.innerHTML = `
@@ -169,42 +168,43 @@ function renderReport() {
 
     <article class="report">
       <header class="rhead">
-        <span class="rconf" aria-hidden="true">🎉</span>
-        <p class="reye">Maandrapport</p>
+        <div class="rhead-top"><span>Maandrapport</span><span>Privé</span></div>
         <h1>${cap(rMonthLabel(priv.rMonth))}</h1>
-        <p class="rtag">${head} ${emo}</p>
+        <p class="rtag">${head}</p>
       </header>
 
       <div class="rstats">
-        <div class="rst" style="--c:${R_MAST}"><small>Masturbatie</small><b>${rTimes(S.mast)}</b>${diff(S.mast, P.mast)}</div>
-        <div class="rst" style="--c:${R_SEX}"><small>Seks</small><b>${rTimes(S.sex)}</b>${diff(S.sex, P.sex)}</div>
-        <div class="rst" style="--c:#3ecf9b"><small>Actieve dagen</small><b>${S.active}<span>/${S.past.length || S.nDays}</span></b><span class="rdf eq">${S.past.length ? Math.round((S.active / S.past.length) * 100) : 0}% van de dagen</span></div>
-        <div class="rst" style="--c:#ff9f43"><small>Langste reeks</small><b>${S.streak}<span> ${S.streak === 1 ? 'dag' : 'dagen'}</span></b><span class="rdf eq">op rij 🔥</span></div>
+        <div class="rst" style="--c:${R_MAST}"><small>Masturbatie</small><b>${S.mast}<span> keer</span></b>${diff(S.mast, P.mast)}</div>
+        <div class="rst" style="--c:${R_SEX}"><small>Seks</small><b>${S.sex}<span> keer</span></b>${diff(S.sex, P.sex)}</div>
+        <div class="rst" style="--c:#0ea5a4"><small>Actieve dagen</small><b>${S.active}<span>/${S.past.length || S.nDays}</span></b><span class="rdf eq">${S.past.length ? Math.round((S.active / S.past.length) * 100) : 0}% van de dagen</span></div>
+        <div class="rst" style="--c:#f59e0b"><small>Langste reeks</small><b>${S.streak}<span> ${S.streak === 1 ? 'dag' : 'dagen'}</span></b><span class="rdf eq">achter elkaar</span></div>
       </div>
 
-      <section class="rcard"><h3>🗓️ Je maand in kleur</h3>${rCalendar(S)}
-        <div class="rleg"><span><i style="background:${R_MAST}"></i>Masturbatie</span><span><i style="background:${R_SEX}"></i>Seks</span><span>Hoe donkerder, hoe vaker</span></div></section>
+      <section class="rcard"><h3><span>01</span>Kalender</h3>${rCalendar(S)}
+        <div class="rleg"><span><i style="background:${R_MAST}"></i>Masturbatie</span><span><i style="background:${R_SEX}"></i>Seks</span><span><i class="rrec"></i>Recorddag</span><span>Donkerder is vaker</span></div></section>
 
-      <section class="rcard"><h3>📊 Dag voor dag</h3>${S.total ? rDaily(S) : '<p class="rnone">Nog niets geturfd in deze maand.</p>'}
+      <section class="rcard"><h3><span>02</span>Verloop per dag</h3>${S.total ? rDaily(S) : '<p class="rnone">Nog niets geturfd in deze maand.</p>'}
         <div class="rleg"><span><i style="background:${R_MAST}"></i>Masturbatie</span><span><i style="background:${R_SEX}"></i>Seks</span></div></section>
 
-      <section class="rcard"><h3>🌈 Per dag van de week</h3>${rWeekdays(S)}</section>
+      <div class="rtwo">
+        <section class="rcard"><h3><span>03</span>Per dag van de week</h3>${rWeekdays(S)}</section>
+        <section class="rcard"><h3><span>04</span>Manieren</h3>${wayPairs.length ? rDonut(wayPairs) : '<p class="rnone">Geen manieren ingevuld in deze maand.</p>'}</section>
+      </div>
 
-      <section class="rcard"><h3>🍩 Manieren</h3>${wayPairs.length ? rDonut(wayPairs) : '<p class="rnone">Geen manieren ingevuld in deze maand.</p>'}</section>
+      <section class="rcard"><h3><span>05</span>Seks in detail</h3>${rSexBlock(S)}</section>
 
-      <section class="rcard"><h3>💕 Seks in detail</h3>${rSexBlock(S)}</section>
+      <div class="rtwo">
+        <section class="rcard"><h3><span>06</span>Gevoel erna</h3>
+          ${feelMax ? rRows(FEEL.map(f => [f.e, f.l, S.feel[f.v - 1], feelMax, f.c])) : '<p class="rnone">Nog geen gevoel ingevuld.</p>'}</section>
+        <section class="rcard"><h3><span>07</span>Zin</h3>
+          ${libMax ? rRows(LIBIDO.map(f => [f.e, f.l, S.lib[f.v - 1], libMax, f.c])) : '<p class="rnone">Nog geen zin ingevuld.</p>'}</section>
+      </div>
 
-      <section class="rcard"><h3>💭 Hoe voelde je je erna?</h3>
-        ${feelMax ? rRows(FEEL.map(f => [f.e, f.l, S.feel[f.v - 1], feelMax, f.c])) : '<p class="rnone">Nog geen gevoel ingevuld.</p>'}</section>
+      ${moodHtml}
 
-      <section class="rcard"><h3>🔥 Hoeveel zin had je?</h3>
-        ${libMax ? rRows(LIBIDO.map(f => [f.e, f.l, S.lib[f.v - 1], libMax, f.c])) : '<p class="rnone">Nog geen zin ingevuld.</p>'}</section>
+      ${facts.length ? `<section class="rcard rfacts"><h3><span>${moodHtml ? '09' : '08'}</span>Kerncijfers</h3><ul>${facts.map(([, t]) => `<li>${t}</li>`).join('')}</ul></section>` : ''}
 
-      ${rMoodLink(S)}
-
-      ${facts.length ? `<section class="rcard rfacts"><h3>⭐ Leuke weetjes</h3><ul>${facts.map(([e, t]) => `<li><span>${e}</span>${t}</li>`).join('')}</ul></section>` : ''}
-
-      <footer class="rfoot">Mijn Logboek · privé · gemaakt op ${fmtDay(dayKey(new Date()), { day: 'numeric', month: 'long', year: 'numeric' })}</footer>
+      <footer class="rfoot"><span>Mijn Logboek</span><span>Gemaakt op ${fmtDay(dayKey(new Date()), { day: 'numeric', month: 'long', year: 'numeric' })}</span></footer>
     </article>`;
 }
 
