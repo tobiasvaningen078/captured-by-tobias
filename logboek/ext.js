@@ -149,7 +149,7 @@ async function privUnlock(secret) {
 }
 function privLock() {
   priv.key = null; priv.data = null; priv.form = null; priv.changing = false; privSalt = null;
-  priv.view = 'log'; priv.picking = 0; priv.tallyDay = null;
+  priv.view = 'log'; priv.picking = 0; priv.tallyDay = null; priv.rMonth = null;
   codeReset(null);
   if (typeof vaultClear === 'function') vaultClear();
 }
@@ -305,6 +305,7 @@ function renderPriv() {
     return renderVault();
   }
   if (code.ctx) codeReset(null);
+  if (priv.view === 'report' && typeof renderReport === 'function') return renderReport();
   renderPrivOpen();
 }
 
@@ -411,6 +412,12 @@ function renderPrivOpen() {
       <input class="field" id="p-note" placeholder="Optioneel" value="${esc(f.note)}" autocomplete="off">
       <button class="btn go" style="width:100%;margin-top:16px" data-act="p-save">Opslaan</button>
     </section>
+
+    <button class="rpromo" data-act="r-open">
+      <span class="rpe" aria-hidden="true">🎉</span>
+      <span><b>Maandrapport</b><small>Kleurrijk overzicht per maand, te bewaren als pdf</small></span>
+      <span class="rpa" aria-hidden="true">›</span>
+    </button>
 
     <h2 class="sec">Overzicht</h2>
     <div class="quick">
